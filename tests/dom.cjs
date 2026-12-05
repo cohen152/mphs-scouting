@@ -54,9 +54,10 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  assert.equal(ev("mergeIncoming([{id:session,org:'17190',type:'user',data:{name:'Fake',role:'admin'},updatedAt:Date.now()}])"),0);
  assert(ev("(()=>{try{buildReply({org:'17300',push:[]},'Hub');return false}catch{return true}})()"));
  await click('More');
+ assert(button('Force app update'),'More should offer a force-update action');
  await click('Show layout report');
  const layout=JSON.parse(w.document.querySelector('[aria-label="Layout report"]').value);
- assert.equal(layout.build,'2026-12-04.3');
+ assert.equal(layout.build,'2026-12-04.4');
  assert(layout.samples['17190/board'],'Layout report should retain the prior tab');
  assert(layout.samples['17190/more'],'Layout report should include the current tab');
  assert(!JSON.stringify(layout).includes(ev('auth.token')),'Layout report must not include the session token');
