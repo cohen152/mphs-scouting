@@ -48,6 +48,17 @@ if(require.main===module){
  // Existing password hashes become the requested default PIN without changing scouting data.
  b.ctx.setStoredHash_('scout','legacy-password-hash');assert(call({action:'login',org:'17190',loginId:'scout',password:'1111'}).ok);
  const dir=call({action:'directory',org:'17190'});assert(dir.users.every(u=>Object.keys(u).sort().join(',')==='id,name,org'));
- console.log('Backend checks passed: migration, isolation, role enforcement, PIN privacy/reset, session revocation.');
+ // Dedicated kiosk credential is admin-provisioned and restricted to team-owned scouting records.
+ const provision=call(req(a,'17190',{action:'kioskProvision'}));assert(provision.ok&&provision.token);
+ assert(!call(req(s,'17190',{action:'kioskProvision'})).ok);
+ const kreq=(org,records=[])=>({action:'kioskSync',kioskToken:provision.token,org,records,since:0});
+ const krec={id:'kiosk-ppr',type:'field',org:'17190',updatedAt:50,data:{team:'123',match:'50'}};
+ assert(call(kreq('17190',[krec])).ok);
+ assert(call(kreq('17190')).records.some(r=>r.id==='kiosk-ppr'));
+ assert.equal(call(kreq('17300',[{...krec,id:'wrong-org',org:'17190'}])).rejected.length,1);
+ assert.equal(call(kreq('17190',[{id:'kiosk-user',type:'user',org:'17190',updatedAt:51,data:{name:'Kiosk',role:'admin'}}])).rejected.length,1);
+ const rotated=call(req(a,'17190',{action:'kioskProvision'}));assert(rotated.ok&&rotated.token!==provision.token);
+ assert.equal(call(kreq('17190')).auth,false);
+ console.log('Backend checks passed: migration, isolation, roles, PIN privacy, session revocation and kiosk scope.');
 }
 module.exports={makeBackend,seed};
