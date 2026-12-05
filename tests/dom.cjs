@@ -37,7 +37,7 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  ev('updateStandalonePageHeight()');
  assert(!w.document.documentElement.classList.contains('iphone-standalone'));
  Object.defineProperty(w.navigator,'standalone',{value:false,configurable:true});
- await click('#17190 P.P.R.');assert(button('Cohen'));assert(!button('Bee'));await click('Cohen');for(let i=0;i<4;i++)await click('1');assert.equal(w.document.querySelector('[aria-label="Four-digit PIN"]').value,'1111');await click('Sign in');
+ await click('#17190 P.P.R.');assert(button('Cohen'));assert(w.document.querySelector('.user-tile'),'Login should show the compact photo grid');assert(!button('Bee'));await click('Cohen');for(let i=0;i<4;i++)await click('1');assert.equal(w.document.querySelector('[aria-label="Four-digit PIN"]').value,'1111');await click('Sign in');
  assert(ev('isAdmin()'));assert(ev("activeOf('field').some(r=>r.id==='legacy')"));
  // Admin team switching stays available during an in-flight sync and queues the new team's sync.
  let releaseTeamSync;const baseFetch=w.fetch;const syncScopes=[];
