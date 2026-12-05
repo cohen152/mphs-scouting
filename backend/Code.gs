@@ -29,6 +29,8 @@ function doPost(e) {
     ensureAdmin_(now);
     if (body.action === 'directory') return directory_(body);
     if (body.action === 'login') return login_(body);
+    if (body.action === 'kioskProvision') return kioskProvision_(body);
+    if (body.action === 'kioskSync') return kioskSync_(body, now);
     if (body.action === 'setpw') return setPassword_(body);
     if (body.action === 'resetpw') return resetPassword_(body);
     return sync_(body, now);
@@ -45,6 +47,40 @@ const owner_ = r => String(r.org || '17190');
 function scope_(actor, org) {
   return ORGS.indexOf(String(org)) >= 0 && (actor.data.role === 'admin' || owner_(actor) === String(org));
 }
+function kioskProvision_(body) {
+  const admin = authedUser_(body.userId, body.token);
+  if (!admin || admin.data.role !== 'admin') return out_({ok:false,error:'Admins only'});
+  const token = Utilities.getUuid() + Utilities.getUuid();
+  PropertiesService.getScriptProperties().setProperty('kioskDeviceToken', token);
+  return out_({ok:true, token:token});
+}
+
+function kioskSync_(body, now) {
+  const saved = PropertiesService.getScriptProperties().getProperty('kioskDeviceToken');
+  if (!saved || typeof body.kioskToken !== 'string' || body.kioskToken !== saved)
+    return out_({ok:false,auth:false,error:'This kiosk is not authorized. Ask an admin to authorize this device.'});
+  const org = String(body.org || '');
+  if (ORGS.indexOf(org) < 0) return out_({ok:false,error:'Choose a valid team'});
+  const existing = {};
+  ['field','pit'].forEach(function (type) { readType_(type,0).forEach(function (r) { existing[r.id] = r; }); });
+  const accepted = {field:[],pit:[]}, rejected = [];
+  (body.records || []).forEach(function (r) {
+    const old = r && existing[r.id];
+    let ok = r && typeof r.id === 'string' && (r.type === 'field' || r.type === 'pit') &&
+      r.data && typeof r.data === 'object' && Number.isFinite(r.updatedAt) && owner_(r) === org;
+    ok = ok && (!old || (old.type === r.type && owner_(old) === org));
+    if (!ok) { if (r && r.id) rejected.push(r.id); return; }
+    if (old && old.updatedAt > r.updatedAt) return;
+    const clean = {id:r.id,type:r.type,org:org,data:r.data,updatedAt:r.updatedAt,deleted:!!r.deleted};
+    existing[r.id] = clean; accepted[r.type].push(clean);
+  });
+  ['field','pit'].forEach(function (type) { if (accepted[type].length) upsertMany_(type,accepted[type],now); });
+  const since = Number(body.since)||0;
+  const records = readType_('field',since).concat(readType_('pit',since)).filter(function (r) { return owner_(r) === org; });
+  return out_({ok:true,auth:true,version:2,now:now,records:records,rejected:rejected,
+    reason:rejected.length?'Only scouting records for the selected team are allowed':''});
+}
+
 function directory_(body) {
   if (ORGS.indexOf(String(body.org)) < 0) return out_({ok:false,error:'Choose a team'});
   return out_({ok:true,version:2,users:readType_('user',0).filter(u => !u.deleted && owner_(u) === String(body.org)).map(u => ({id:u.id,name:u.data.name,org:owner_(u)}))});
