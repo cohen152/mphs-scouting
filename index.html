@@ -1320,7 +1320,7 @@ function go(name, arg) { captureLayout(); view = { name, arg: arg ?? null }; ren
 let viewCleanup = null;
 function render() {
   const app = $('#app');
-  document.body.classList.toggle('login-mode',!me() || !auth.token);
+  document.body.classList.toggle('login-mode',!hasSession());
   document.body.classList.toggle('hiveminds',activeOrg==='17300');
   if (viewCleanup) { try { viewCleanup(); } catch {} viewCleanup = null; }
   if (!hasSession()) { app.replaceChildren(loginView()); drawSheet(); return; }
