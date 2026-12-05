@@ -877,7 +877,7 @@ views.more = () => {
     h('h2', {}, 'Change PIN'), oldPw, newPw, conf, pwBtn,
     h('h2', {}, 'Sync'),
     h('div', { class: 'meta' }, pendingCount() + ' change(s) waiting to upload'),
-    h('button', { class: 'btn full', onclick: async () => { const ok = await sync(true); toast(ok ? 'Synced ✓' : (lastError || 'Could not sync')); go('more'); } }, ico('refresh', 18), 'Sync now'),
+    h('button', { class: 'btn full', onclick: async () => { const ok = await sync(true); toast(ok ? 'Synced ✓' : (lastError || 'Could not sync')); go(isAdmin()?'more':'profile'); } }, ico('refresh', 18), 'Sync now'),
     h('button', { class: 'btn o full', onclick: async () => { since = 0; persist(); const ok = await sync(true); toast(ok ? 'Re-downloaded everything' : (lastError || 'Could not sync')); } }, 'Re-download everything'),
     h('h2', {}, 'No signal? Offline tools'),
     h('div', { class: 'meta' }, unsharedCount() + ' entries not yet swapped with a hub'),
@@ -893,7 +893,7 @@ views.more = () => {
     isAdmin() ? h('details', { style: 'margin-top:18px' }, h('summary', {}, 'Server settings (admin)'),
       h('label', { class: 'l' }, 'Backend URL'), h('input', { value: settings.url, autocapitalize: 'off', onchange: e => { settings.url = e.target.value.trim(); persist(); sync(true); } }),
       h('label', { class: 'l' }, 'Team key'), h('input', { value: settings.key, autocapitalize: 'off', onchange: e => { settings.key = e.target.value.trim(); persist(); sync(true); } }),
-      h('button', { class: 'btn o full', onclick: () => { settings = { url: DEFAULT_URL, key: DEFAULT_KEY }; since = 0; persist(); sync(true); toast('Reset to built-in settings'); go('more'); } }, 'Reset to built-in settings')) : null,
+      h('button', { class: 'btn o full', onclick: () => { settings = { url: DEFAULT_URL, key: DEFAULT_KEY }; since = 0; persist(); sync(true); toast('Reset to built-in settings'); go(isAdmin()?'more':'profile'); } }, 'Reset to built-in settings')) : null,
     h('h2', {}, 'Account'),
     h('button', { class: 'btn d full', onclick: logout }, ico('logout', 18), 'Log out'));
 };
@@ -951,7 +951,7 @@ views.admin = () => {
     h('select', { style: 'margin-top:8px', onchange: e => keep(() => upsertRec('target', { ...r.data, assignedTo: e.target.value }, r.id))() },
       h('option', { value: '' }, 'Unassigned'), users().map(u => h('option', { value: u.id, selected: r.data.assignedTo === u.id }, 'Assigned: ' + u.data.name)))));
   return h('div', {},
-    h('button', { class: 'btn o s', onclick: () => go('more') }, ico('back', 16), 'More'),
+    h('button', { class: 'btn o s', onclick: () => go(isAdmin()?'more':'profile') }, ico('back', 16), 'More'),
     h('h1', {}, 'Admin'),
     h('h2', {}, 'Users (' + us.length + ')'),
     h('div', { class: 'meta' }, 'New users sign in with PIN 1111 and can change it under More.'),
@@ -1021,7 +1021,7 @@ async function changePassword(oldPw, newPw, conf, btn) {
     const key = orgOf(me()) + ':' + me().id, creds = LS.get('scout.pinCred', {}), hs = await sha('mphs|' + key + '|' + newPw);
     if (version !== scopeVersion) return;
     if (hs) { creds[key] = { h: hs, id: session, token: j.token, d: newPw === '1111' }; LS.set('scout.pinCred', creds); }
-    toast('PIN updated'); go('more');
+    toast('PIN updated'); go(isAdmin()?'more':'profile');
   } catch (e) { toast("Can't reach the server"); btn.disabled = false; }
 }
 
@@ -1309,7 +1309,7 @@ function exchangeView() {
     status.textContent = 'Show this code to the hub. ' + req.push.length + ' new entries to share.';
     startCam();
   })();
-  return h('div', {}, h('button', { class: 'btn o s', onclick: () => go('more') }, ico('back', 16), 'Back'),
+  return h('div', {}, h('button', { class: 'btn o s', onclick: () => go(isAdmin()?'more':'profile') }, ico('back', 16), 'Back'),
     h('h1', {}, 'Swap with hub'),
     h('p', { class: 'meta' }, 'Face your screen toward the hub screen, about a hand apart, so each front camera can see the other code. Turn your brightness all the way up. Hold steady until it says Done.'),
     box, label, status, h('div', { class: 'camwrap' }, video, flip), result);
@@ -1425,7 +1425,7 @@ function hubView() {
   drawStats(); drawPanels();
   return h('div', { class: 'hub-view' },
     h('div', { class: 'row' }, h('h1', { style: 'margin:0' }, 'Kiosk station'), h('span', { class: 'sp' }),
-      hubOnly ? h('button', { class: 'btn o s', onclick: logout }, ico('logout', 16), 'Log out') : h('button', { class: 'btn o s', onclick: () => go('more') }, ico('back', 16), 'Exit kiosk')),
+      hubOnly ? h('button', { class: 'btn o s', onclick: logout }, ico('logout', 16), 'Log out') : h('button', { class: 'btn o s', onclick: () => go(isAdmin()?'more':'profile') }, ico('back', 16), 'Exit kiosk')),
     status, h('div', { class: 'hubgrid' }, h('div', {}, box, label), h('div', { class: 'camwrap' }, video, flip)),
     statsEl,
     h('div', { class: 'hub-panels' },
