@@ -58,3 +58,11 @@ Restore the previous Apps Script deployment and revert the frontend commit toget
 6. If browser storage is cleared, repeat the one-time authorization. Re-authorizing rotates the kiosk token, so do it only for the kiosk device you intend to keep active.
 
 The frontend and backend must be deployed together. The frontend build label is 2026-12-04.1.
+
+
+# Kiosk unified header — build 2026-12-04.2
+
+- Removed the top P.P.R. / Hiveminds switcher from kiosk mode. The kiosk header now identifies the shared station as serving both teams.
+- QR transfers still determine their destination from the team ID in the incoming transfer. Team records and upload histories remain separated in storage; removing the manual switcher does not combine or mix the two teams.
+- Normal administrator accounts retain their team switcher.
+- Updated the app build label to 2026-12-04.2.
