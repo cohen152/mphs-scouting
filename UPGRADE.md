@@ -126,3 +126,13 @@ The frontend and backend must be deployed together. The frontend build label is 
 - Restored match scouting using the existing field-record schema and sync model. Match scouting is available from each team's card and from the pit form; it is not a bottom-navigation tab.
 - Saved match records can be reopened and edited using the restored form.
 - Updated service-worker cache and app build.
+
+
+# Show pit maps on team profiles and simplify match scouting — build 2026-12-05.1
+
+- Team profiles now display the saved preferred starting-position map and autonomous route directly beneath the pit scouting details.
+- Pit profile also shows the four component ratings in a compact summary; map previews are read-only and retain the saved route/point markers.
+- Match scouting is reorganized into Match setup, Autonomous, Tele-op scoring, Endgame & robot behavior, and Additional notes.
+- Counter controls are larger and easier to tap, yes/no choices are grouped, and the save action stays visible near the bottom.
+- Existing match and pit record keys are preserved for compatibility with saved records and sync.
+- Updated service-worker cache and app build.
