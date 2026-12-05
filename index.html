@@ -672,7 +672,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-04.1';
+const APP_BUILD = '2026-12-04.2';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -1327,7 +1327,7 @@ function render() {
   if (!hasSession()) { app.replaceChildren(loginView()); drawSheet(); return; }
   if ((kioskMode || me().data.role === 'hub') && view.name !== 'hub') view = { name: 'hub', arg: null };
   const y = scrollY;
-  app.replaceChildren(topbar(), (isAdmin() || kioskMode) ? teamSwitch() : h('div',{class:'team-label'},'#'+activeOrg+' '+TEAMS[activeOrg].name), h('main', { class: view.name === 'hub' ? 'wide' : '' }, (views[view.name] || views.board)(view.arg)), view.name === 'hub' ? null : navbar());
+  app.replaceChildren(topbar(), kioskMode ? h('div',{class:'team-label'},'Kiosk · P.P.R. + Hiveminds') : isAdmin() ? teamSwitch() : h('div',{class:'team-label'},'#'+activeOrg+' '+TEAMS[activeOrg].name), h('main', { class: view.name === 'hub' ? 'wide' : '' }, (views[view.name] || views.board)(view.arg)), view.name === 'hub' ? null : navbar());
   scrollTo(0, y); drawSheet();
 }
 function setStatus(text, bad) {
