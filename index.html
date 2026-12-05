@@ -176,6 +176,7 @@ a.lnk{color:var(--pl);text-decoration:underline;word-break:break-all}
 .seg2{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--card);padding:5px;border-radius:14px;margin:14px 0 4px}
 .seg2 button{border:0;background:transparent;color:var(--mute);font-family:var(--disp);font-size:19px;letter-spacing:.06em;text-transform:uppercase;padding:9px 0;border-radius:10px}
 .seg2 button.on{background:var(--p);color:#fff}
+ .field-map-editor{margin:8px 0 14px}.field-map-canvas{display:block;width:100%;height:auto;aspect-ratio:660/420;border-radius:12px;border:1px solid var(--line);touch-action:none;background:#aaa}.field-map-tools{margin-bottom:8px}.star-rating{display:flex;gap:8px}.star-rating button{border:1px solid var(--line);background:var(--bg);color:#747986;border-radius:10px;font-size:28px;min-width:44px;min-height:44px}.star-rating button.on{color:#ffd34e;background:#51462a;border-color:#ffd34e}
 /* offline exchange + hub */
 .qrbox{background:#fff;border-radius:18px;padding:8px;width:min(100%,360px);aspect-ratio:1;margin:12px auto;display:grid;place-items:center}
 .qrbox canvas{width:100%;height:100%;image-rendering:pixelated}
@@ -406,9 +407,9 @@ const SCHEMAS = {
     { key: 'team', label: 'Team #', type: 'number' },
     { key: 'teamName', label: 'Team name', type: 'text' },
     { key: 'startPref', label: 'Do you have a preference where you start on the field?', type: 'yn' },
-    { key: 'startWhere', label: 'Where? (starting position notes)', type: 'text', showIf: d => d.startPref === 'Yes' },
+    { key: 'startMap', label: 'Starting position', type: 'map', mode: 'pin', showIf: d => d.startPref === 'Yes' },
     { key: 'hasAuton', label: 'Do you have an auton?', type: 'yn' },
-    { key: 'autonPath', label: 'Preferred auton path', type: 'textarea', showIf: d => d.hasAuton === 'Yes' },
+    { key: 'autonMap', label: 'Autonomous route and actions', type: 'map', mode: 'route', showIf: d => d.hasAuton === 'Yes' },
     { key: 'hiveTip', label: 'Can you score the hive after it tips in auton?', type: 'yn' },
     { key: 'autoPark', label: 'Do you park at the end of auton?', type: 'yn' },
     { key: 'autoParkWhere', label: 'Where?', type: 'text', showIf: d => d.autoPark === 'Yes' },
@@ -421,6 +422,10 @@ const SCHEMAS = {
     { key: 'defense', label: 'Can your robot play defense?', type: 'yn' },
     { key: 'defenseNote', label: 'Please explain your defense', type: 'textarea', showIf: d => d.defense === 'Yes' },
     { key: 'endPark', label: 'Do you park at the end of end game?', type: 'yn' },
+    { key: 'ratingShoot', label: 'Shooting', type: 'stars' },
+    { key: 'ratingAim', label: 'Aiming', type: 'stars' },
+    { key: 'ratingIntake', label: 'Intaking', type: 'stars' },
+    { key: 'ratingDrive', label: 'Overall driving', type: 'stars' },
     { key: 'notes', label: "Anything else you'd like us to know about your robot?", type: 'textarea' }
   ]
 };
@@ -430,12 +435,58 @@ function defaults(type, pre = {}) {
   return Object.assign(d, pre || {});
 }
 
+
+/* ---------- interactive FTC field map ---------- */
+function fieldMapEditor(value, mode, onChange) {
+  const data = value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : (mode === 'pin' ? {pin:null} : {strokes:[],points:[]});
+  const wrap=h('div',{class:'field-map-editor'});
+  const canvas=h('canvas',{class:'field-map-canvas','aria-label':mode==='pin'?'Tap the field to place the starting position':'Draw the autonomous route and tap to add action points'});
+  const ctx=canvas.getContext('2d');
+  let active=false,stroke=null,pointType='intake',lastTap=0;
+  const scalePoint=e=>{const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};};
+  function draw(){
+    const w=660,hg=420;canvas.width=w;canvas.height=hg;
+    ctx.fillStyle='#b9b9b9';ctx.fillRect(0,0,w,hg);
+    ctx.fillStyle='#ff555b';ctx.fillRect(0,60,140,300);ctx.fillStyle='#929cff';ctx.fillRect(520,60,140,300);
+    ctx.fillStyle='#a9a9a9';ctx.fillRect(140,0,380,420);ctx.strokeStyle='#555';ctx.lineWidth=2;ctx.strokeRect(140,0,380,420);
+    ctx.setLineDash([5,4]);ctx.strokeStyle='#777';for(let x=140;x<=520;x+=63.3){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,420);ctx.stroke();}for(let y=0;y<=420;y+=60){ctx.beginPath();ctx.moveTo(140,y);ctx.lineTo(520,y);ctx.stroke();}ctx.setLineDash([]);
+    ctx.fillStyle='#333';ctx.font='bold 15px system-ui';ctx.fillText('RED ALLIANCE',14,205);ctx.fillText('BLUE ALLIANCE',535,205);
+    ctx.fillStyle='#d9272e';ctx.fillRect(145,65,30,65);ctx.fillRect(145,350,65,8);
+    ctx.fillStyle='#3449bb';ctx.fillRect(485,8,35,8);ctx.fillRect(485,290,35,60);
+    ctx.fillStyle='#d7d7d7';ctx.strokeStyle='#222';ctx.lineWidth=3;
+    [[265,125,'#a22'],[335,135,'#244'],[265,205,'#a22'],[335,215,'#244']].forEach(([x,y,c])=>{ctx.fillStyle='#ddd';ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(x,y+10);ctx.lineTo(x+55,y);ctx.lineTo(x+55,y+42);ctx.lineTo(x+27,y+54);ctx.lineTo(x,y+42);ctx.closePath();ctx.fill();ctx.stroke();});
+    const xy=p=>({x:p.x*w,y:p.y*hg});
+    if(mode==='route'){
+      ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#ffe14b';
+      (data.strokes||[]).forEach(s=>{if(!s.length)return;ctx.beginPath();s.forEach((p,i)=>{const q=xy(p);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);});ctx.stroke();});
+      (data.points||[]).forEach((p,i)=>{const q=xy(p);ctx.fillStyle=p.type==='shoot'?'#ff9b32':'#26b8a7';ctx.beginPath();ctx.arc(q.x,q.y,10,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#111';ctx.font='bold 11px system-ui';ctx.fillText(p.type==='shoot'?'S':'I',q.x-4,q.y+4);});
+    } else if(data.pin){const q=xy(data.pin);ctx.fillStyle='#fbd23c';ctx.strokeStyle='#222';ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,13,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#222';ctx.font='bold 14px system-ui';ctx.fillText('P',q.x-5,q.y+5);}
+  }
+  canvas.addEventListener('pointerdown',e=>{e.preventDefault();canvas.setPointerCapture(e.pointerId);const p=scalePoint(e);if(mode==='pin'){data.pin=p;onChange(data);draw();return;}active=true;stroke=[p];data.strokes.push(stroke);draw();});
+  canvas.addEventListener('pointermove',e=>{if(!active||mode!=='route')return;stroke.push(scalePoint(e));draw();});
+  const end=()=>{if(!active)return;active=false;onChange(data);};
+  canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
+  if(mode==='route'){
+    const tools=h('div',{class:'row field-map-tools'});
+    const type=h('select',{'aria-label':'Autonomous map point type',onchange:e=>{pointType=e.target.value;}},h('option',{value:'intake'},'Intake point'),h('option',{value:'shoot'},'Shooting point'));
+    const add=h('button',{class:'btn o s',onclick:()=>{pointType=type.value;wrap.dataset.nextPoint=pointType;toast('Tap the map to add a '+pointType+' point');pendingPoint=true;}},'＋ Add point');
+    let pendingPoint=false;
+    canvas.addEventListener('click',e=>{if(!pendingPoint)return;const p=scalePoint(e);data.points.push({...p,type:pointType});pendingPoint=false;onChange(data);draw();});
+    const clear=h('button',{class:'btn o s',onclick:()=>{data.strokes=[];data.points=[];onChange(data);draw();}},'Clear route');
+    tools.append(type,add,clear);wrap.append(tools);
+  }
+  wrap.append(canvas,h('p',{class:'meta'},mode==='pin'?'Tap anywhere inside the field to place the starting pin.':'Draw with your finger, then choose Intake point or Shooting point and tap the map to add markers.'));
+  draw();return wrap;
+}
+
 /* ---------- pit form ---------- */
 function pitFormView(rec, pre) {
   const d = rec ? { ...rec.data } : defaults('pit', pre);
   const root = h('div');
   function fieldEl(f) {
     const set = (v, redraw) => { d[f.key] = v; if (redraw) draw(); };
+    if (f.type === 'map') return h('div',{},h('label',{class:'l'},f.label),fieldMapEditor(d[f.key],f.mode,v=>{d[f.key]=v;}));
+    if (f.type === 'stars') return h('div',{},h('label',{class:'l'},f.label),h('div',{class:'star-rating'},[1,2,3,4,5].map(n=>h('button',{type:'button',class:n<=Number(d[f.key]||0)?'on':'','aria-label':n+' stars',onclick:()=>{d[f.key]=n;draw();}},'★'))),h('div',{class:'meta'},d[f.key]?d[f.key]+' / 5':'Not rated'));
     if (f.type === 'yn' || f.type === 'select') {
       const opts = f.type === 'yn' ? ['Yes', 'No'] : f.options;
       return h('div', {}, h('label', { class: 'l' }, f.label),
@@ -461,6 +512,7 @@ function pitFormView(rec, pre) {
   function build() {
     const out = [h('h1', {}, (rec ? 'Edit ' : '') + 'Pit scouting'), h('small', { class: 'h' }, 'Scouting as ' + me().data.name + (rec ? ' · originally by ' + userName(rec.data.scoutById, rec.data.scout) : ''))];
     for (const f of SCHEMAS.pit) if (!f.showIf || f.showIf(d)) out.push(fieldEl(f));
+    out.push(h('button',{class:'btn o full',type:'button',onclick:()=>go('match',{team:d.team})},'Enter match scouting'));
     out.push(h('button', { class: 'btn full', type: 'button', onclick: save }, ico('check', 20), rec ? 'Save changes' : 'Save pit sheet'));
     if (rec) out.push(h('button', { class: 'btn d full', type: 'button', onclick: () => { if (confirm('Delete this entry for everyone?')) { removeRec(rec.id); toast('Deleted'); go('saved'); } } }, ico('trash', 18), 'Delete entry'));
     return out;
@@ -568,6 +620,34 @@ views.events=()=>{
   }
   return h('div',{},out);
 };
+
+/* ---------- match scouting form ---------- */
+function matchFormView(team, rec) {
+  const d=rec?{...rec.data}:defaults('field',{team:String(team||''),robot:'Red 1'});
+  const root=h('div');
+  function field(f){
+    if(f.key==='team')return null;
+    if(f.type==='check')return h('div',{},h('label',{class:'l'},f.label),h('div',{class:'seg'},['Yes','No'].map(v=>h('button',{class:(d[f.key]=== (v==='Yes'))?'on':'',onclick:()=>{d[f.key]=v==='Yes';draw();}},v))));
+    if(f.type==='counter')return h('div',{},h('label',{class:'l'},f.label),h('div',{class:'row'},h('button',{class:'btn o s',onclick:()=>{d[f.key]=Math.max(0,(Number(d[f.key])||0)-1);draw();}},'−'),h('b',{},String(d[f.key]||0)),h('button',{class:'btn s',onclick:()=>{d[f.key]=(Number(d[f.key])||0)+1;draw();}},'+')));
+    if(f.type==='select')return h('div',{},h('label',{class:'l'},f.label),h('select',{onchange:e=>{d[f.key]=e.target.value;}},f.options.map(v=>h('option',{value:v,selected:d[f.key]===v},v))));
+    if(f.type==='textarea')return h('div',{},h('label',{class:'l'},f.label),h('textarea',{rows:3,oninput:e=>d[f.key]=e.target.value},d[f.key]||''));
+    return h('div',{},h('label',{class:'l'},f.label),h('input',{value:d[f.key]??'',inputmode:f.type==='number'?'numeric':'text',oninput:e=>d[f.key]=e.target.value}));
+  }
+  function save(){
+    if(!String(d.team||'').trim()||!/^\\d+$/.test(String(d.match||''))){toast('Enter a team number and match number');return;}
+    d.team=String(d.team).trim();d.match=String(d.match).trim();d.scoutById=me().id;d.scout=me().data.name;
+    upsertRec('field',{...d},rec&&rec.id);toast('Match scouting saved');go('team',d.team);
+  }
+  function build(){const out=[h('button',{class:'btn o s',onclick:()=>go('team',String(d.team||team||''))},'← Back to team'),h('h1',{},rec?'Edit match scouting':'Match scouting'),h('p',{class:'meta'},'Scouting as '+me().data.name)];
+    for(const f of SCHEMAS.field)out.push(field(f));
+    out.push(h('button',{class:'btn full',onclick:save},ico('check',18),rec?'Save changes':'Save match scouting'));
+    if(rec)out.push(h('button',{class:'btn d full',onclick:()=>{if(confirm('Delete this match entry?')){removeRec(rec.id);go('team',d.team);}}},'Delete entry'));
+    return out;
+  }
+  function draw(){root.replaceChildren(...build().flat(Infinity).filter(Boolean));}
+  draw();return root;
+}
+
 function archivedMatchView(r) {
   return h('div',{},h('h1',{},'Archived match entry'),h('p',{class:'meta'},'Match scouting has been retired. This saved entry is preserved.'),h('table',{},SCHEMAS.field.filter(f=>r.data[f.key]!=null).map(f=>h('tr',{},h('td',{},f.label),h('td',{},String(r.data[f.key]))))));
 }
@@ -651,7 +731,8 @@ views.team = n => {
     h('h1', {}, 'Team ' + t.team + (t.name ? ' — ' + t.name : '')),
     t.assignedTo ? h('div', { class: 'meta' }, 'Assigned to ' + userName(t.assignedTo, '?')) : null,
     h('div', { class: 'row', style: 'margin-top:8px' },
-      h('button', { class: 'btn', onclick: () => go('pit', { team: t.team, teamName: t.name }) }, ico('plus', 18), 'Pit')),
+      h('button', { class: 'btn', onclick: () => go('pit', { team: t.team, teamName: t.name }) }, ico('plus', 18), 'Pit scouting'),
+      h('button',{class:'btn o',onclick:()=>go('match',{team:t.team})},'Enter match scouting')),
     h('div', { class: 'seg2' }, [['scout', 'Our scouting'], ['info', 'FTCScout']].map(([k, l]) => h('button', { class: teamTab === k ? 'on' : '', onclick: () => { teamTab = k; render(); } }, l)))
   ];
   if (teamTab === 'info') { out.push(...infoPanel(t)); return h('div', {}, out); }
@@ -684,8 +765,9 @@ views.team = n => {
 views.field = () => views.events();
 views.exchange = () => exchangeView();
 views.hub = () => hubView();
-views.pit = pre => pitFormView(null, pre);
-views.edit = id => { const r = records[id]; if (!r || r.deleted) return views.saved(); return r.type === 'field' ? archivedMatchView(r) : r.type === 'pit' ? pitFormView(r) : views.saved(); };
+views.pit = pre => { const v=pitFormView(null,pre); return v; };
+views.match = pre => matchFormView(pre&&pre.team||'',null);
+views.edit = id => { const r = records[id]; if (!r || r.deleted) return views.saved(); return r.type === 'field' ? matchFormView(r.data.team,r) : r.type === 'pit' ? pitFormView(r) : views.saved(); };
 
 let savedF = { mine: true, type: 'all' };
 views.saved = () => {
@@ -706,7 +788,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-04.8';
+const APP_BUILD = '2026-12-04.9';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
