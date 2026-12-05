@@ -1239,6 +1239,7 @@ function hubView() {
       activeOrg = incomingOrg; since = LS.get('scout.since.' + incomingOrg,0);
       hubState = LS.get('scout.hub.' + incomingOrg,{lastAt:0,log:[]});
       LS.set('scout.kioskOrg',incomingOrg); persist();
+      document.body.classList.toggle('hiveminds',incomingOrg==='17300');
       const sw=$('.team-switch'); if(sw) [...sw.querySelectorAll('button')].forEach((b,i)=>{b.classList.toggle('selected',Object.keys(TEAMS)[i]===incomingOrg);b.setAttribute('aria-pressed',Object.keys(TEAMS)[i]===incomingOrg);});
     } else if (incomingOrg !== activeOrg) { status.textContent = 'Select the same team on both devices'; return; }
     const items = incomingScoutSummary(m.push);
