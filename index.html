@@ -101,10 +101,10 @@ small.h{color:var(--mute)}
 .login .setup{margin-top:26px;text-align:left;border-top:1px solid var(--line);padding-top:6px}
 
 .user-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px 5px;margin:12px 0 8px}
-.user-tile{display:flex;min-width:0;flex-direction:column;align-items:center;gap:5px;padding:7px 2px 8px;border:1px solid transparent;border-radius:13px;background:rgba(255,255,255,.045);color:#fff;font:500 11px/1.2 var(--body);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.user-tile{display:flex;min-width:0;flex-direction:column;align-items:center;gap:5px;padding:7px 2px 8px;border:1px solid transparent;border-radius:13px;background:rgba(255,255,255,.84);color:#111;font:600 11px/1.2 var(--body);touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .user-tile:active{background:rgba(181,139,227,.2);border-color:var(--pl)}
 .user-tile .user-name{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.avatar{display:inline-flex;align-items:center;justify-content:center;flex:none;overflow:hidden;border-radius:50%;background:linear-gradient(145deg,#7b52aa,#34465f);color:#fff;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.22)}
+.avatar{display:inline-flex;align-items:center;justify-content:center;flex:none;overflow:hidden;border-radius:50%;background:transparent;color:#fff;font-weight:700;box-shadow:none;border:0}
 .avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
 .user-tile .avatar{width:58px;height:58px;font-size:23px}
 .pin-profile{display:flex;flex-direction:column;align-items:center;gap:8px;margin:8px 0 14px}
@@ -706,7 +706,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-04.7';
+const APP_BUILD = '2026-12-04.8';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -967,7 +967,7 @@ views.admin = () => {
 async function api(payload) {
   if (!settings.url) throw new Error('Backend URL is empty');
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 20000);
-  let res; try { res = await fetch(settings.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: settings.key, org: activeOrg, ...payload }), signal:controller.signal }); } finally { clearTimeout(timer); }
+  let res; try { res = await fetch(settings.url, { method: 'POST', cache:'no-store', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: settings.key, org: activeOrg, ...payload }), signal:controller.signal }); } finally { clearTimeout(timer); }
   const txt = await res.text(); let j;
   try { j = JSON.parse(txt); } catch { throw new Error('Server sent a web page, not data: ' + txt.slice(0, 60).replace(/\s+/g, ' ')); }
   return j;
@@ -1062,13 +1062,20 @@ function tapLogo() {
 async function refreshRoster(org) {
   rosterLoading=true; render();
   try {
-    const j=await api({action:'directory',org});
+    const j=await api({action:'directory',org,directoryRefresh:Date.now()});
     if (!j.ok || j.version!==2) throw new Error(j.error || 'Deploy the updated backend to load users.');
     roster[org]=j.users; LS.set('scout.roster',roster);
     if(loginTeam===org) loginMsg='';
   } catch(e) { if(loginTeam===org) loginMsg=(roster[org]||[]).length?'Offline — showing saved users.':e.message; }
   finally {rosterLoading=false;if(!session && !loginUser && loginTeam===org)render();}
 }
+// Refresh an already-open login roster when another device changes a profile photo.
+const rosterRefreshLoop = setInterval(() => {
+  if (!session && loginTeam && !loginUser && !rosterLoading && document.visibilityState !== 'hidden') refreshRoster(loginTeam);
+}, 20000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !session && loginTeam && !loginUser && !rosterLoading) refreshRoster(loginTeam);
+});
 function avatarNode(photo,name) {
   const el=h('span',{class:'avatar','aria-label':name+' profile picture'});
   if(photo) el.append(h('img',{src:photo,alt:name+' profile'}));
