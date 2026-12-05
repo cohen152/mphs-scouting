@@ -116,3 +116,13 @@ The frontend and backend must be deployed together. The frontend build label is 
 - API requests bypass browser caching; team directory refreshes include a unique refresh marker.
 - An open login roster now refreshes every 20 seconds while visible, and refreshes again when the app returns to the foreground, so profile photo changes propagate to devices already sitting on the team list.
 - Updated the service-worker cache name and build label.
+
+ 
+# Interactive pit maps, robot ratings, and restored match scouting — build 2026-12-04.9
+
+- Pit starting-position question now opens a touch-friendly field map with a movable single pin.
+- Autonomous question now opens a field map where scouts can draw route strokes and add multiple intake and shooting markers.
+- Added 1–5 star ratings for shooting, aiming, intaking, and overall driving.
+- Restored match scouting using the existing field-record schema and sync model. Match scouting is available from each team's card and from the pit form; it is not a bottom-navigation tab.
+- Saved match records can be reopened and edited using the restored form.
+- Updated service-worker cache and app build.
