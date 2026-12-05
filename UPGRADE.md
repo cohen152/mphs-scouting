@@ -107,3 +107,12 @@ The frontend and backend must be deployed together. The frontend build label is 
 - Added a profile shortcut beside the assigned-team label. Non-admins now use the profile screen in place of More; their existing PIN, sync, offline, export, and update tools remain available there. Admins keep More and also receive the profile shortcut and photo controls.
 - Updated the Apps Script backend to save a user's own photo securely and return photos in the team directory. Deploy the updated Code.gs as a New version to enable uploads and roster photos.
 - Updated the app build label and service-worker cache to 2026-12-04.7.
+
+ 
+# Profile photo roster sync and login polish — build 2026-12-04.8
+
+- Login roster names now use black text on a light, readable tile background.
+- Removed the gradient fill, shadow, and decorative border from profile avatar circles so uploaded photos render as clean circular crops.
+- API requests bypass browser caching; team directory refreshes include a unique refresh marker.
+- An open login roster now refreshes every 20 seconds while visible, and refreshes again when the app returns to the foreground, so profile photo changes propagate to devices already sitting on the team list.
+- Updated the service-worker cache name and build label.
