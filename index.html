@@ -793,6 +793,65 @@ function layoutTools() {
     }}, 'Show layout report'), report);
 }
 
+
+function profileEditor() {
+  const u=me(), photo=u && u.data.photo || '';
+  const file=h('input',{type:'file',accept:'image/*',style:'display:none','aria-label':'Choose profile photo',onchange:e=>{
+    const f=e.target.files && e.target.files[0]; e.target.value=''; if(f) saveProfilePhoto(f);
+  }});
+  return h('section',{},h('h2',{},'Profile photo'),
+    h('div',{class:'profile-editor'},avatarNode(photo,u.data.name),
+      h('div',{class:'profile-editor-copy'},h('strong',{},u.data.name),
+        h('div',{class:'meta'},'Shown to teammates on the sign-in screen'),
+        h('div',{class:'profile-editor-actions'},
+          h('button',{class:'btn s',onclick:()=>file.click()},photo?'Change photo':'Add photo'),
+          photo?h('button',{class:'btn o s',onclick:()=>saveProfilePhoto(null)},'Remove'):null))),
+    file);
+}
+function compressProfilePhoto(file) {
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=()=>reject(new Error('Could not read that image.'));
+    reader.onload=()=>{
+      const img=new Image();
+      img.onerror=()=>reject(new Error('That image could not be opened.'));
+      img.onload=()=>{
+        const side=Math.min(img.naturalWidth||img.width,img.naturalHeight||img.height);
+        const sx=((img.naturalWidth||img.width)-side)/2, sy=((img.naturalHeight||img.height)-side)/2;
+        let size=240, quality=.72, data='';
+        for(let attempt=0;attempt<8;attempt++){
+          const canvas=document.createElement('canvas');canvas.width=size;canvas.height=size;
+          const ctx=canvas.getContext('2d');
+          if(!ctx){reject(new Error('Image processing is unavailable on this device.'));return;}
+          ctx.drawImage(img,sx,sy,side,side,0,0,size,size);
+          data=canvas.toDataURL('image/jpeg',quality);
+          if(data.length<=28000){resolve(data);return;}
+          if(quality>.52) quality-=.08; else size=Math.max(128,Math.round(size*.82));
+        }
+        if(data.length<=28000) resolve(data); else reject(new Error('That photo is too detailed. Try a smaller image.'));
+      };
+      img.src=reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+async function saveProfilePhoto(file) {
+  if(!navigator.onLine){toast('Connect to the internet to update your profile photo.');return;}
+  if(syncing){toast('Wait for the current sync to finish.');return;}
+  if(file && (!file.type || !file.type.startsWith('image/'))){toast('Choose an image file.');return;}
+  if(file && file.size>12*1024*1024){toast('Choose a photo under 12 MB.');return;}
+  try{
+    const photo=file?await compressProfilePhoto(file):'';
+    const j=await api({action:'profile',userId:session,token:auth.token,photo});
+    if(!j.ok) throw new Error(j.error||'Could not update profile photo.');
+    const current=me();
+    records[session]={...current,...(j.user||{}),data:{...current.data,photo},updatedAt:(j.user&&j.user.updatedAt)||Date.now(),dirty:false};
+    roster[activeOrg]=(roster[activeOrg]||[]).map(x=>x.id===session?{...x,photo}:x);
+    LS.set('scout.roster',roster);persist();render();
+    toast(photo?'Profile photo updated':'Profile photo removed');
+  }catch(e){toast(e.message||'Could not update profile photo.');}
+}
+
 views.more = () => {
   const oldPw = h('input', { type: 'password', inputmode:'numeric', maxlength:4, pattern:'[0-9]{4}', placeholder: 'Current PIN', autocomplete: 'current-password' });
   const newPw = h('input', { type: 'password', inputmode:'numeric', maxlength:4, pattern:'[0-9]{4}', placeholder: 'New PIN (4 digits)', autocomplete: 'new-password' });
@@ -801,6 +860,7 @@ views.more = () => {
   return h('div', {},
     h('h1', {}, 'More'),
     (() => { const b = h('button', { class: 'btn full', onclick: () => forceAppUpdate(b) }, ico('refresh', 18), 'Force app update'); return b; })(),
+    profileEditor(),
     h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', {}, me().data.name), h('span', { class: 'badge' }, me().data.role))),
     auth.isDefault ? h('div', { class: 'notice' }, 'You are still using the default PIN (1111). Please change it below.') : null,
     isAdmin() ? h('button', { class: 'btn full', onclick: () => go('admin') }, ico('shield', 18), 'Admin: users & teams') : null,
@@ -836,6 +896,8 @@ views.more = () => {
     h('h2', {}, 'Account'),
     h('button', { class: 'btn d full', onclick: logout }, ico('logout', 18), 'Log out'));
 };
+
+views.profile = () => { const page=views.more(); const heading=page.querySelector('h1'); if(heading) heading.textContent='Your profile'; page.prepend(h('button',{class:'login-back',onclick:()=>go('board')},'← Back to scouting')); return page; };
 
 views.admin = () => {
   if (!isAdmin()) return views.board();
@@ -922,6 +984,8 @@ async function signIn(name, pw, msgEl, btn) {
     if (!j.ok) { msgEl.textContent = j.error || 'The server rejected sign-in without a reason.'; btn.disabled = false; return; }
     if (j.version !== 2) { msgEl.textContent = 'Your PIN was accepted, but the backend is an incompatible version. Deploy the latest Code.gs as a New version in Apps Script, then reset this app to its built-in connection settings.'; btn.disabled = false; return; }
     if (!j.user || j.user.id !== loginUser.id || !j.user.data || typeof j.token !== 'string' || !j.token) { msgEl.textContent = 'The server returned an incomplete login. Ask your admin to redeploy the current backend.'; btn.disabled = false; return; }
+    await loginTransition({...j.user.data,photo:j.user.data.photo||loginUser.photo||''});
+    if (version !== scopeVersion) return;
     records[j.user.id] = { ...j.user, dirty: false };
     session = j.user.id; auth = { token: j.token, isDefault: !!j.isDefault };
     const hs = await sha('mphs|' + key + '|' + pw);
@@ -933,6 +997,8 @@ async function signIn(name, pw, msgEl, btn) {
     if (version !== scopeVersion) return;
     const c = creds[key], hs = c ? await sha('mphs|' + key + '|' + pw) : '';
     if (c && hs && hs === c.h && records[c.id] && !records[c.id].deleted) {
+      await loginTransition({...loginUser,photo:loginUser.photo||records[c.id].data.photo||''});
+      if (version !== scopeVersion) return;
       session = c.id; auth = { token: c.token, isDefault: c.d }; persist(); render(); sync(); toast('Signed in offline'); return;
     }
     msgEl.textContent = "Can't reach the server (" + (e.message || 'offline') + '). Connect to the internet to sign in.';
