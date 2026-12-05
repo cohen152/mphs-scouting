@@ -3,6 +3,11 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
 (async()=>{
  const backend=makeBackend();seed(backend);let online=true;
  const html=fs.readFileSync(__dirname+'/../index.html','utf8');
+ assert(html.includes("const APP_BUILD = '2026-12-04.8'"));
+ assert(html.includes("cache:'no-store'"));
+ assert(html.includes('rosterRefreshLoop'));
+ assert(html.includes('background:transparent;color:#fff;font-weight:700;box-shadow:none;border:0'));
+ assert(html.includes('background:rgba(255,255,255,.84);color:#111'));
  const dom=new JSDOM(html,{url:'https://scout.test',runScripts:'outside-only'}),w=dom.window;
  w.scrollTo=()=>{};w.confirm=()=>true;w.setInterval=()=>0;w.setTimeout=()=>0;
  Object.defineProperty(w.crypto,'subtle',{value:crypto.webcrypto.subtle});w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;
