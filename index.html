@@ -846,7 +846,8 @@ async function saveProfilePhoto(file) {
     if(!j.ok) throw new Error(j.error||'Could not update profile photo.');
     const current=me();
     records[session]={...current,...(j.user||{}),data:{...current.data,photo},updatedAt:(j.user&&j.user.updatedAt)||Date.now(),dirty:false};
-    roster[activeOrg]=(roster[activeOrg]||[]).map(x=>x.id===session?{...x,photo}:x);
+    const homeOrg=orgOf(current);
+    roster[homeOrg]=(roster[homeOrg]||[]).map(x=>x.id===session?{...x,photo}:x);
     LS.set('scout.roster',roster);persist();render();
     toast(photo?'Profile photo updated':'Profile photo removed');
   }catch(e){toast(e.message||'Could not update profile photo.');}
