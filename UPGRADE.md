@@ -97,3 +97,13 @@ The frontend and backend must be deployed together. The frontend build label is 
 - Rewrote the service worker with real line breaks; the previous message handler contained literal escaped newline text that caused browser script evaluation to fail.
 - Bumped the service-worker cache name so the corrected worker uses a fresh cache.
 - Updated the app build label to 2026-12-04.6.
+
+
+# Team profile photos and streamlined sign-in — build 2026-12-04.7
+
+- Added self-service profile photo upload/removal from the account screen. Photos are center-cropped and compressed on-device before being saved to the user's own team account.
+- The team directory now supplies profile photos to the sign-in roster. Login shows a compact four-column avatar grid; selecting a member opens their photo and the existing four-digit PIN keypad.
+- Added a short photo-led sign-in transition and disabled iOS double-tap zoom on buttons using touch-action: manipulation without disabling page zoom globally.
+- Added a profile shortcut beside the assigned-team label. Non-admins now use the profile screen in place of More; their existing PIN, sync, offline, export, and update tools remain available there. Admins keep More and also receive the profile shortcut and photo controls.
+- Updated the Apps Script backend to save a user's own photo securely and return photos in the team directory. Deploy the updated Code.gs as a New version to enable uploads and roster photos.
+- Updated the app build label and service-worker cache to 2026-12-04.7.
