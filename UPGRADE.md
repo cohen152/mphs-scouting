@@ -66,3 +66,12 @@ The frontend and backend must be deployed together. The frontend build label is 
 - QR transfers still determine their destination from the team ID in the incoming transfer. Team records and upload histories remain separated in storage; removing the manual switcher does not combine or mix the two teams.
 - Normal administrator accounts retain their team switcher.
 - Updated the app build label to 2026-12-04.2.
+
+
+# Reliable admin team switching — build 2026-12-04.3
+
+- Admins can switch teams immediately even while a background sync is running; the selector is no longer disabled by the sync indicator.
+- Switching teams invalidates the previous team's in-flight response so it cannot overwrite the newly selected team's view.
+- If a sync was already running, the app queues a fresh sync for the newly selected team after the old request finishes.
+- Normal users remain restricted to their own team, and team records remain isolated.
+- Updated the app build label to 2026-12-04.3.
