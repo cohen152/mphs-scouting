@@ -1,7 +1,7 @@
-const CACHE = 'scout-v10-iphone-header';
+const CACHE = 'scout-v11-force-update';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'logo-white.png', 'login-background.jpeg'];
 
-self.addEventListener('install', e => {
+self.addEventListener('message', e => {\n  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();\n});\n\nself.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(ASSETS.map(a => c.add(a).catch(() => {})))));
   self.skipWaiting();
 });
