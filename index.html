@@ -289,16 +289,19 @@ let roster = LS.get('scout.roster', {}), loginTeam = null, loginUser = null, ros
 let kioskMode = false;
 let scopeVersion = 0;
 function switchTeam(org) {
-  if (!TEAMS[org] || org === activeOrg || syncing) return;
+  if (!TEAMS[org] || org === activeOrg) return;
   if (!kioskMode && session && me() && !isAdmin() && org !== orgOf(me())) return;
   persist(); activeOrg = org; scopeVersion++;
   since = LS.get('scout.since.' + org,0);
   hubState = LS.get('scout.hub.' + org,{lastAt:0,log:[]});
   view = kioskMode ? {name:'hub',arg:null} : {name:'board',arg:null}; sheetOpen = false;
-  persist(); render(); sync();
+  persist(); render();
+  // Let an in-flight sync finish its stale-scope cleanup, then sync the newly selected team.
+  if (syncing) syncQueued = true;
+  else sync();
 }
 function teamSwitch() {
- return h('div',{class:'team-switch',role:'group','aria-label':'Active team'},Object.entries(TEAMS).map(([id,t]) => h('button',{class:activeOrg === id ? 'selected t'+id : '', 'aria-pressed':activeOrg === id,disabled:syncing,onclick:()=>switchTeam(id)},'#'+id+' '+t.name)));
+ return h('div',{class:'team-switch',role:'group','aria-label':'Active team'},Object.entries(TEAMS).map(([id,t]) => h('button',{class:activeOrg === id ? 'selected t'+id : '', 'aria-pressed':activeOrg === id,onclick:()=>switchTeam(id)},'#'+id+' '+t.name)));
 }
 const saved = LS.get('scout.settings', {});
 if (LS.get('scout.endpointVersion', '') !== DEFAULT_URL) {
@@ -315,7 +318,7 @@ let session = LS.get('scout.session2', null);
 let auth = LS.get('scout.auth2', {});
 let view = { name: 'board', arg: null };
 let lastStatus = { text: 'Not synced yet', bad: false };
-let showSetup = false, sheetOpen = false, syncing = false, lastError = '', libsWarmed = false;
+let showSetup = false, sheetOpen = false, syncing = false, syncQueued = false, lastError = '', libsWarmed = false;
 function persist() {
   LS.set('scout.records', records); LS.set('scout.since.' + activeOrg, since); LS.set('scout.session2', session); LS.set('scout.activeOrg',activeOrg);
   LS.set('scout.auth2', auth); LS.set('scout.settings', settings);
@@ -672,7 +675,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-04.2';
+const APP_BUILD = '2026-12-04.3';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -1414,7 +1417,13 @@ async function sync(manual) {
     syncing = false;
     setStatus(pendingCount() ? 'Offline · ' + pendingCount() + ' pending' : 'Offline', true);
     return false;
-  } finally { syncing = false; }
+  } finally {
+    syncing = false;
+    if (syncQueued) {
+      syncQueued = false;
+      if (hasSession()) setTimeout(() => sync(), 0);
+    }
+  }
 }
 function afterSync() {
   if (session && !me()) { session = null; auth = {}; persist(); render(); toast('You were removed. Ask your admin.'); return; }
