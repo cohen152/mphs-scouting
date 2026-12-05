@@ -675,7 +675,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-04.3';
+const APP_BUILD = '2026-12-04.4';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -695,6 +695,54 @@ function captureLayout() {
       topPadding: getComputedStyle(header).paddingTop} : null
   };
 }
+async function forceAppUpdate(btn) {
+  if (!navigator.onLine) { toast('Connect to the internet before forcing an update.'); return; }
+  if (syncing) { toast('Wait for the current sync to finish, then try again.'); return; }
+  persist();
+  btn.disabled = true;
+  const original = btn.textContent;
+  btn.textContent = 'Checking for updates…';
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await (await navigator.serviceWorker.getRegistration()) || await navigator.serviceWorker.register('sw.js');
+      await reg.update();
+      const worker = reg.installing;
+      if (worker && worker.state !== 'activated' && worker.state !== 'redundant') {
+        await Promise.race([
+          new Promise(resolve => {
+            const done = () => {
+              if (worker.state === 'activated' || worker.state === 'redundant') {
+                worker.removeEventListener('statechange', done);
+                resolve();
+              }
+            };
+            worker.addEventListener('statechange', done);
+            done();
+          }),
+          new Promise(resolve => setTimeout(resolve, 10000))
+        ]);
+      }
+      if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+    }
+    const checkUrl = new URL('index.html', location.href);
+    checkUrl.searchParams.set('forceUpdateCheck', String(Date.now()));
+    const response = await fetch(checkUrl.href, { cache: 'no-store' });
+    if (!response.ok) throw new Error('Could not check the latest app files.');
+    const latestHtml = await response.text();
+    const latestBuild = (latestHtml.match(/const APP_BUILD = ['"]([^'"]+)['"]/) || [])[1];
+    if (!latestBuild) throw new Error('The latest app version could not be identified.');
+    toast(latestBuild !== APP_BUILD ? 'Update ' + latestBuild + ' found. Refreshing…' : 'Refreshing app files…');
+    const reloadUrl = new URL(location.href);
+    reloadUrl.searchParams.set('appBuild', latestBuild);
+    reloadUrl.searchParams.set('forceUpdate', String(Date.now()));
+    location.replace(reloadUrl.href);
+  } catch (e) {
+    toast('Update check failed: ' + (e.message || String(e)));
+    btn.disabled = false;
+    btn.textContent = original;
+  }
+}
+
 function layoutTools() {
   const report = h('textarea', {readonly: true, rows: 12, 'aria-label': 'Layout report', style:'font:12px monospace;display:none'});
   return h('details', {style:'margin:12px 0'}, h('summary', {}, 'App version & layout check'),
@@ -721,6 +769,7 @@ views.more = () => {
   const pwBtn = h('button', { class: 'btn full', onclick: () => changePassword(oldPw.value, newPw.value, conf.value, pwBtn) }, ico('key', 18), 'Update PIN');
   return h('div', {},
     h('h1', {}, 'More'),
+    (() => { const b = h('button', { class: 'btn full', onclick: () => forceAppUpdate(b) }, ico('refresh', 18), 'Force app update'); return b; })(),
     h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', {}, me().data.name), h('span', { class: 'badge' }, me().data.role))),
     auth.isDefault ? h('div', { class: 'notice' }, 'You are still using the default PIN (1111). Please change it below.') : null,
     isAdmin() ? h('button', { class: 'btn full', onclick: () => go('admin') }, ico('shield', 18), 'Admin: users & teams') : null,
