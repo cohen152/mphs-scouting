@@ -90,3 +90,10 @@ The frontend and backend must be deployed together. The frontend build label is 
 
 - Replaced the escaped-quote regular expression in the force-update checker with a simple single-quoted build matcher to avoid a JavaScript parse error.
 - Updated the app build label to 2026-12-04.5.
+
+
+# Fix service-worker script parsing — build 2026-12-04.6
+
+- Rewrote the service worker with real line breaks; the previous message handler contained literal escaped newline text that caused browser script evaluation to fail.
+- Bumped the service-worker cache name so the corrected worker uses a fresh cache.
+- Updated the app build label to 2026-12-04.6.
