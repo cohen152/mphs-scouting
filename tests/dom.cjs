@@ -39,6 +39,15 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  Object.defineProperty(w.navigator,'standalone',{value:false,configurable:true});
  await click('#17190 P.P.R.');assert(button('Cohen'));assert(!button('Bee'));await click('Cohen');for(let i=0;i<4;i++)await click('1');assert.equal(w.document.querySelector('[aria-label="Four-digit PIN"]').value,'1111');await click('Sign in');
  assert(ev('isAdmin()'));assert(ev("activeOf('field').some(r=>r.id==='legacy')"));
+ // Admin team switching stays available during an in-flight sync and queues the new team's sync.
+ let releaseTeamSync;const baseFetch=w.fetch;const syncScopes=[];
+ w.fetch=async(url,opt)=>{const payload=JSON.parse(opt.body);syncScopes.push(payload.org);if(!releaseTeamSync)await new Promise(resolve=>{releaseTeamSync=resolve;});return baseFetch(url,opt);};
+ ev('sync()');await Promise.resolve();
+ assert(!button('#17300 Hiveminds').disabled,'Team switch should remain enabled during sync');
+ button('#17300 Hiveminds').click();assert.equal(ev('activeOrg'),'17300','Team should switch immediately during sync');
+ releaseTeamSync();await flush();
+ assert(syncScopes.includes('17300'),'New team sync should run after the old sync finishes');
+ w.fetch=baseFetch;button('#17190 P.P.R.').click();await flush();
  await click('#17300 Hiveminds');assert.equal(ev("activeOf('field').length"),0);ev("upsertRec('field',{team:'456',match:'2'})");await flush();assert.equal(ev("activeOf('field').length"),1);
  await click('#17190 P.P.R.');assert.equal(ev("activeOf('field').length"),1);assert.equal(ev("activeOf('field')[0].id"),'legacy');
  assert.equal(ev("mergeIncoming([{id:'foreign',org:'17300',type:'field',data:{},updatedAt:Date.now()}])"),0);
@@ -47,7 +56,7 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  await click('More');
  await click('Show layout report');
  const layout=JSON.parse(w.document.querySelector('[aria-label="Layout report"]').value);
- assert.equal(layout.build,'2026-12-04.2');
+ assert.equal(layout.build,'2026-12-04.3');
  assert(layout.samples['17190/board'],'Layout report should retain the prior tab');
  assert(layout.samples['17190/more'],'Layout report should include the current tab');
  assert(!JSON.stringify(layout).includes(ev('auth.token')),'Layout report must not include the session token');
