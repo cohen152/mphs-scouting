@@ -84,3 +84,9 @@ The frontend and backend must be deployed together. The frontend build label is 
 - It refuses to start during an active sync and requires an internet connection; locally stored scouting records and pending offline entries are not cleared.
 - Bumped the service-worker cache so old app asset caches are retired when the new worker activates.
 - Updated the app build label to 2026-12-04.4.
+
+
+# Fix force-update version detection — build 2026-12-04.5
+
+- Replaced the escaped-quote regular expression in the force-update checker with a simple single-quoted build matcher to avoid a JavaScript parse error.
+- Updated the app build label to 2026-12-04.5.
