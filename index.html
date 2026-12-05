@@ -441,10 +441,11 @@ function fieldMapEditor(value, mode, onChange) {
   const data = value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : (mode === 'pin' ? {pin:null} : {strokes:[],points:[]});
   const wrap=h('div',{class:'field-map-editor'});
   const canvas=h('canvas',{class:'field-map-canvas','aria-label':mode==='pin'?'Tap the field to place the starting position':'Draw the autonomous route and tap to add action points'});
-  const ctx=canvas.getContext('2d');
+  let ctx=null;try{ctx=canvas.getContext('2d');}catch(e){}
   let active=false,stroke=null,pointType='intake',lastTap=0;
   const scalePoint=e=>{const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};};
   function draw(){
+    if(!ctx)return;
     const w=660,hg=420;canvas.width=w;canvas.height=hg;
     ctx.fillStyle='#b9b9b9';ctx.fillRect(0,0,w,hg);
     ctx.fillStyle='#ff555b';ctx.fillRect(0,60,140,300);ctx.fillStyle='#929cff';ctx.fillRect(520,60,140,300);
@@ -687,7 +688,8 @@ function teamCard(t) {
       h('span', { class: 'badge ' + (t.pit.length ? 'ok' : 'no') }, t.pit.length ? 'Pit ✓' : 'Pit —'),
       h('span', { class: 'badge ' + (t.field.length ? 'ok' : 'no') }, t.field.length ? t.field.length + ' match' + (t.field.length > 1 ? 'es' : '') : 'No matches')),
     h('div', { class: 'meta' }, (t.info && t.info.quick && t.info.quick.tot && t.info.quick.tot.v != null ? 'OPR ' + t.info.quick.tot.v + ' · ' : '') + (t.pit.length ? 'Pit by ' + who(t.pit) : '') + (t.pit.length && t.field.length ? ' · ' : '') + (t.field.length ? 'Matches by ' + who(t.field) : ''),
-      !scouted(t) ? 'Not scouted yet' : '', t.assignedTo ? ' · Assigned: ' + userName(t.assignedTo, '?') : ''));
+      !scouted(t) ? 'Not scouted yet' : '', t.assignedTo ? ' · Assigned: ' + userName(t.assignedTo, '?') : ''),
+    h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn s',onclick:e=>{e.stopPropagation();go('pit',{team:t.team,teamName:t.name});}},'Pit scouting'),h('button',{class:'btn o s',onclick:e=>{e.stopPropagation();go('match',{team:t.team});}},'Enter match scouting')));
 }
 
 let teamTab = 'scout';
