@@ -1,4 +1,4 @@
-const CACHE = 'scout-v15-pit-match-maps';
+const CACHE = 'scout-v16-team-map-profile-match-ui';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'logo-white.png', 'login-background.jpeg'];
 
 self.addEventListener('message', e => {
