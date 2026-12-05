@@ -37,3 +37,24 @@ Offline PIN verification necessarily uses credentials previously cached on that 
 ## Rollback
 
 Restore the previous Apps Script deployment and revert the frontend commit together. The old Auth rows are preserved until users change/reset their PIN, so those users may need their passwords reset after a rollback. Do not discard device-local unsynced entries or overwrite the live sheet with an old copy without reconciling new entries first.
+
+
+# Dual-team direct kiosk station — build 2026-12-04.1
+
+## What changes
+- Login offers P.P.R., Hiveminds, and Kiosk.
+- Kiosk opens without a user PIN after this browser/device has been authorized once by an admin.
+- Admin authorization issues a separate random kiosk token stored in Apps Script Script Properties and on that device. It is not an admin session and cannot access user accounts, PINs, targets, team configuration, or other non-scouting records.
+- The kiosk sync endpoint accepts only field/pit scouting records for the explicitly selected team. Each team's upload history and device records remain under that team's local storage key.
+- Incoming QR transfers switch the kiosk to the team ID embedded in the transfer and merge only records owned by that team. The kiosk team selector can also be used manually.
+- Re-authorizing rotates the kiosk token, invalidating the previous token.
+
+## One-time kiosk setup and rollout
+1. Deploy the updated `backend/Code.gs` as a **New version** in Apps Script, keeping the existing deployment URL.
+2. Update the frontend on GitHub Pages.
+3. On the intended kiosk device, sign in online with an admin account once.
+4. Open More → **Authorize this device as kiosk**.
+5. Log out, then choose **Open Kiosk station** on the login screen. Future kiosk sessions open without a PIN.
+6. If browser storage is cleared, repeat the one-time authorization. Re-authorizing rotates the kiosk token, so do it only for the kiosk device you intend to keep active.
+
+The frontend and backend must be deployed together. The frontend build label is 2026-12-04.1.
