@@ -55,16 +55,18 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  assert(ev("(()=>{try{buildReply({org:'17300',push:[]},'Hub');return false}catch{return true}})()"));
  await click('More');
  assert(button('Force app update'),'More should offer a force-update action');
+ assert(w.document.querySelector('.profile-editor'),'Admins should see profile photo controls');
+ assert(w.document.querySelector('.profile-shortcut'),'Admins should have a profile shortcut');
  await click('Show layout report');
  const layout=JSON.parse(w.document.querySelector('[aria-label="Layout report"]').value);
- assert.equal(layout.build,'2026-12-04.6');
+ assert.equal(layout.build,'2026-12-04.7');
  assert(layout.samples['17190/board'],'Layout report should retain the prior tab');
  assert(layout.samples['17190/more'],'Layout report should include the current tab');
  assert(!JSON.stringify(layout).includes(ev('auth.token')),'Layout report must not include the session token');
  input('Current PIN','1111');input('New PIN (4 digits)','0426');input('Repeat new PIN','0426');await click('Update PIN');assert.equal(ev('auth.isDefault'),false);
  await click('Authorize this device as kiosk');assert(ev("!!LS.get('scout.kioskToken','')"));
  await click('Log out');await click('Open Kiosk station');assert(ev('kioskMode'));assert.equal(ev('activeOrg'),'17190');assert(w.document.querySelector('.hub-view'));assert(!w.document.querySelector('.team-switch'),'Kiosk should not show the team switcher');assert(w.document.querySelector('.team-label').textContent.includes('P.P.R. + Hiveminds'));
- await click('Log out');await click('#17300 Hiveminds');assert(!button('Cohen'));await click('Bee');input('Enter PIN','1111');await click('Sign in');assert(!w.document.querySelector('.team-switch'));assert.equal(ev('activeOrg'),'17300');assert.equal(ev("activeOf('field').length"),1);
+ await click('Log out');await click('#17300 Hiveminds');assert(!button('Cohen'));await click('Bee');input('Enter PIN','1111');await click('Sign in');assert(!w.document.querySelector('.team-switch'));assert(!button('More'),'Normal users should not have the More tab');assert(w.document.querySelector('.profile-shortcut'),'Normal users should have a profile shortcut');assert.equal(w.document.querySelectorAll('nav.bar button').length,4);assert.equal(ev('activeOrg'),'17300');assert.equal(ev("activeOf('field').length"),1);
  ev('logout()');online=false;await click('#17300 Hiveminds');await click('Bee');input('Enter PIN','1111');await click('Sign in');assert.equal(ev('session'),'bee');assert(!ev('isAdmin()'));
  // A delayed user-list refresh must not erase digits already entered on the keypad.
  ev('logout()');online=true;
