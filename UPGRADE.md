@@ -75,3 +75,12 @@ The frontend and backend must be deployed together. The frontend build label is 
 - If a sync was already running, the app queues a fresh sync for the newly selected team after the old request finishes.
 - Normal users remain restricted to their own team, and team records remain isolated.
 - Updated the app build label to 2026-12-04.3.
+
+
+# Force app update — build 2026-12-04.4
+
+- Added a Force app update button to More for every signed-in user.
+- The action saves local app state first, checks for a new service worker, verifies the latest published frontend build over the network, and reloads with a cache-busting URL.
+- It refuses to start during an active sync and requires an internet connection; locally stored scouting records and pending offline entries are not cleared.
+- Bumped the service-worker cache so old app asset caches are retired when the new worker activates.
+- Updated the app build label to 2026-12-04.4.
