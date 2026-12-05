@@ -28,6 +28,7 @@ function doPost(e) {
     const now = Date.now();
     ensureAdmin_(now);
     if (body.action === 'directory') return directory_(body);
+    if (body.action === 'profile') return updateProfile_(body, now);
     if (body.action === 'login') return login_(body);
     if (body.action === 'kioskProvision') return kioskProvision_(body);
     if (body.action === 'kioskSync') return kioskSync_(body, now);
@@ -83,7 +84,17 @@ function kioskSync_(body, now) {
 
 function directory_(body) {
   if (ORGS.indexOf(String(body.org)) < 0) return out_({ok:false,error:'Choose a team'});
-  return out_({ok:true,version:2,users:readType_('user',0).filter(u => !u.deleted && owner_(u) === String(body.org)).map(u => ({id:u.id,name:u.data.name,org:owner_(u)}))});
+  return out_({ok:true,version:2,users:readType_('user',0).filter(u => !u.deleted && owner_(u) === String(body.org)).map(u => ({id:u.id,name:u.data.name,org:owner_(u),photo:u.data.photo || ''}))});
+}
+function updateProfile_(body, now) {
+  const actor = authedUser_(body.userId, body.token);
+  if (!actor) return out_({ok:false,error:'Please sign in again'});
+  const photo = String(body.photo || '');
+  if (photo && (photo.length > 28000 || !/^data:image\\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo)))
+    return out_({ok:false,error:'Photo must be a compressed JPEG under the size limit'});
+  const updated = {id:actor.id,type:'user',org:owner_(actor),data:Object.assign({},actor.data,{photo:photo}),updatedAt:now,deleted:false};
+  upsertMany_('user',[updated],now);
+  return out_({ok:true,user:updated});
 }
 function sync_(body, now) {
   const actor = authedUser_(body.userId, body.token);
