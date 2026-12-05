@@ -114,7 +114,7 @@ function sync_(body, now) {
       // Users are account metadata only. PINs/hashes/tokens never enter sync records.
       ok = ok && Object.keys(r.data).every(k => ['name','role','photo'].includes(k));
       ok = ok && String(r.data.name || '').trim().length > 0;
-      ok = ok && (!r.data.photo || (typeof r.data.photo === 'string' && r.data.photo.length <= 28000 && /^data:image\\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.data.photo)));
+      ok = ok && (!r.data.photo || (typeof r.data.photo === 'string' && r.data.photo.length <= 28000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.data.photo)));
       ok = ok && !Object.values(existing).some(u => u.type === 'user' && !u.deleted && u.id !== r.id && owner_(u) === org && u.data.name.toLowerCase() === String(r.data.name).toLowerCase());
       if (old && old.data.role === 'admin' && (r.deleted || r.data.role !== 'admin')) {
         ok = ok && Object.values(existing).some(u => u.type === 'user' && !u.deleted && u.id !== r.id && u.data.role === 'admin');
