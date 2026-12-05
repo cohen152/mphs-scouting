@@ -1,4 +1,4 @@
-const CACHE = 'scout-v12-service-worker-parse-fix';
+const CACHE = 'scout-v13-profile-pictures';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'logo-white.png', 'login-background.jpeg'];
 
 self.addEventListener('message', e => {
