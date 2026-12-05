@@ -635,7 +635,7 @@ function matchFormView(team, rec) {
     return h('div',{},h('label',{class:'l'},f.label),h('input',{value:d[f.key]??'',inputmode:f.type==='number'?'numeric':'text',oninput:e=>d[f.key]=e.target.value}));
   }
   function save(){
-    if(!String(d.team||'').trim()||!/^\\d+$/.test(String(d.match||''))){toast('Enter a team number and match number');return;}
+    if(!String(d.team||'').trim()||!/^\d+$/.test(String(d.match||''))){toast('Enter a team number and match number');return;}
     d.team=String(d.team).trim();d.match=String(d.match).trim();d.scoutById=me().id;d.scout=me().data.name;
     upsertRec('field',{...d},rec&&rec.id);toast('Match scouting saved');go('team',d.team);
   }
