@@ -160,7 +160,38 @@ a.lnk{color:var(--pl);text-decoration:underline;word-break:break-all}
 .stat b{display:block;font-family:var(--disp);font-weight:400;font-size:34px;line-height:1.05;color:#fff}
 .hubgrid{display:grid;gap:14px}
 main.wide{max-width:1100px}
-@media (orientation:landscape) and (min-width:760px){.hubgrid{grid-template-columns:1fr 1fr;align-items:start}.hubgrid .qrbox{width:min(100%,520px)}.hubgrid .cam{height:min(60vh,420px)}}
+.hub-panels{display:grid;gap:14px;margin-top:14px}
+.hub-panel{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.hub-panel h2{margin:0;padding:0 0 8px}
+.hub-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.hub-panel-head h2{margin:0;padding:0;border:0}
+.hub-scroll{display:grid;gap:8px;min-width:0}
+.hub-entry{min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.hub-entry .row{flex-wrap:nowrap}
+.hub-entry .row b{min-width:0;overflow-wrap:anywhere}
+.hub-records{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.hub-chip{display:inline-flex;max-width:100%;overflow-wrap:anywhere;font-size:12px;line-height:1.35;color:var(--mute);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+.hub-summary{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 10px}
+.hub-empty{color:var(--mute);font-size:14px;padding:12px 4px;margin:0}
+@media (min-width:760px){
+  main.wide{max-width:1240px;padding:20px 24px}
+  .hubgrid{grid-template-columns:minmax(300px,.85fr) minmax(360px,1.15fr);gap:20px;align-items:start}
+  .hubgrid .qrbox{width:min(100%,440px)}
+  .hubgrid .cam{height:min(52vh,430px);min-height:300px}
+  .hub-panels{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .hub-panel{padding:18px}
+  .hub-scroll{max-height:440px;overflow:auto;overscroll-behavior:contain}
+}
+@media (min-width:760px) and (orientation:portrait){
+  .hubgrid{grid-template-columns:minmax(0,1fr)}
+  .hubgrid .qrbox{width:min(100%,380px)}
+  .hubgrid .cam{height:300px;max-width:640px;margin:0 auto}
+  .hub-panels{grid-template-columns:minmax(0,1fr)}
+  .hub-scroll{max-height:360px}
+}
+@media (min-width:1100px) and (orientation:landscape){
+  .hubgrid{grid-template-columns:minmax(360px,.85fr) minmax(480px,1.15fr);gap:28px}
+}
 details summary{cursor:pointer;color:var(--pl);padding:8px 0}
 
 body.login-mode{background:linear-gradient(#0002,#0007),url('login-background.jpeg') center/cover fixed;min-height:100dvh;padding-bottom:24px}
@@ -697,7 +728,7 @@ views.more = () => {
     h('h2', {}, 'No signal? Offline tools'),
     h('div', { class: 'meta' }, unsharedCount() + ' entries not yet swapped with a hub'),
     h('button', { class: 'btn full', onclick: () => go('exchange') }, ico('flag', 18), 'Swap data with the hub'),
-    (isAdmin() || me().data.role === 'hub') ? h('button', { class: 'btn o full', onclick: () => go('hub') }, ico('shield', 18), 'Open hub station on this device') : null,
+    (isAdmin() || me().data.role === 'hub') ? h('button', { class: 'btn o full', onclick: () => go('hub') }, ico('shield', 18), 'Open kiosk station on this device') : null,
     h('div', { class: 'row', style: 'margin-top:10px' },
       h('button', { class: 'btn o', onclick: exportBackup }, ico('download', 18), 'Share backup file'),
       h('button', { class: 'btn o', onclick: () => $('#importfile').click() }, ico('plus', 18), 'Import backup')),
@@ -1098,19 +1129,71 @@ function exchangeView() {
 }
 
 /* --- hub side: scan phones, show the reply --- */
+function incomingScoutSummary(list) {
+  const seen = new Set();
+  return (list || []).filter(r => {
+    if (!r || !isScoutRec(r) || !r.data || typeof r.id !== 'string' || typeof r.updatedAt !== 'number' || orgOf(r) !== activeOrg) return false;
+    if (seen.has(r.id)) return false;
+    seen.add(r.id);
+    const old = records[r.id];
+    return !old || (orgOf(old) === activeOrg && r.updatedAt > old.updatedAt);
+  }).map(r => {
+    const d = r.data || {};
+    return {
+      type: r.type,
+      label: r.type === 'field'
+        ? 'Match ' + (d.match || '?') + ' · Team ' + (d.team || '?') + (d.robot ? ' · ' + d.robot : '')
+        : 'Pit sheet · Team ' + (d.team || '?')
+    };
+  });
+}
 function hubView() {
   const hubOnly = me().data.role === 'hub';
   const box = h('div', { class: 'qrbox idle' }, h('canvas', {}), h('img', { src: 'logo-white.png', alt: '' }));
   const canvas = $('canvas', box), label = h('div', { class: 'meta qlabel' }), video = h('video', { class: 'cam', playsinline: '', muted: '' });
-  const status = h('div', { class: 'xstat' }, 'Getting ready…'), statsEl = h('div', { class: 'stats3' }), logEl = h('div');
+  const status = h('div', { class: 'xstat' }, 'Getting ready…'), statsEl = h('div', { class: 'stats3' });
+  const logEl = h('div', { class: 'hub-scroll' }), deviceEl = h('div', { class: 'hub-scroll' }), deviceSummary = h('div', { class: 'hub-summary' });
   const cyc = qrCycler(canvas, label, box), asm = makeAssembler(), handled = new Set();
   let scanner = null, facing = LS.get('scout.hubcam', 'user'), stopped = false, current = null, resetTimer;
   const drawStats = () => {
     const held = scopedRecords().filter(r => isScoutRec(r) && !r.deleted).length;
-    statsEl.replaceChildren(...[[held, 'entries held'], [hubState.log.length, 'swaps'], [pendingCount(), 'waiting to upload']].map(([n, l]) => h('div', { class: 'stat' }, h('b', {}, String(n)), l)));
-    logEl.replaceChildren(...hubState.log.slice(0, 6).map(e => h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', {}, e.who), h('span', { class: 'sp' }), h('span', { class: 'meta', style: 'margin:0' }, fmtTime(e.at))), h('div', { class: 'meta' }, 'Received ' + e.got + ' · sent ' + e.out))));
+    statsEl.replaceChildren(...[[held, 'records on device'], [hubState.log.length, 'completed swaps'], [pendingCount(), 'waiting to sync']].map(([n, l]) => h('div', { class: 'stat' }, h('b', {}, String(n)), l)));
   };
-  const standby = msg => { current = null; cyc.idle(); status.textContent = msg || 'Ready. Hold a phone’s code up to the camera.'; drawStats(); };
+  const drawPanels = () => {
+    const history = Array.isArray(hubState.log) ? hubState.log : [];
+    logEl.replaceChildren(...(history.length ? history.slice(0, 40).map(e => {
+      const items = Array.isArray(e.items) ? e.items : [];
+      const count = Number.isFinite(e.itemCount) ? e.itemCount : (Number(e.got) || 0);
+      return h('article', { class: 'hub-entry' },
+        h('div', { class: 'row' }, h('b', {}, 'Uploaded by ' + (e.who || 'Unknown scout')), h('span', { class: 'sp' }), h('span', { class: 'meta', style: 'margin:0;white-space:nowrap' }, fmtTime(e.at))),
+        h('div', { class: 'meta' }, count + ' record(s) received' + (e.out ? ' · ' + e.out + ' sent back' : '')),
+        items.length ? h('div', { class: 'hub-records' }, items.map(item => h('span', { class: 'hub-chip' }, item.label || 'Scouting record')))
+          : h('div', { class: 'meta' }, 'Details were not saved for this older transfer.'));
+    }) : [h('p', { class: 'hub-empty' }, 'No uploads received yet. Completed phone transfers will appear here.')]));
+    const local = scopedRecords().filter(r => isScoutRec(r) && !r.deleted).sort((a, b) => b.updatedAt - a.updatedAt);
+    const fieldCount = local.filter(r => r.type === 'field').length, pitCount = local.filter(r => r.type === 'pit').length;
+    deviceSummary.replaceChildren(
+      h('span', { class: 'badge' }, local.length + ' total'),
+      h('span', { class: 'badge' }, fieldCount + ' match records'),
+      h('span', { class: 'badge' }, pitCount + ' pit sheets')
+    );
+    deviceEl.replaceChildren(...(local.length ? local.slice(0, 120).map(r => {
+      const d = r.data || {};
+      const title = r.type === 'field'
+        ? 'Match ' + (d.match || '?') + ' · Team ' + (d.team || '?') + (d.robot ? ' · ' + d.robot : '')
+        : 'Pit sheet · Team ' + (d.team || '?');
+      const waiting = !!r.dirty;
+      return h('article', { class: 'hub-entry' },
+        h('div', { class: 'row' }, h('b', {}, title), h('span', { class: 'sp' }), h('span', { class: 'badge ' + (waiting ? 'warn' : 'ok') }, waiting ? 'Waiting to sync' : 'Synced')),
+        h('div', { class: 'meta' }, 'Scouted by ' + userName(d.scoutById, d.scout) + ' · ' + fmtTime(r.updatedAt))
+      );
+    }) : [h('p', { class: 'hub-empty' }, 'No match or pit scouting records are stored on this device yet.')]));
+  };
+  const standby = msg => {
+    current = null; cyc.idle();
+    status.textContent = msg || 'Ready. Hold a phone’s code up to the camera.';
+    drawStats(); drawPanels();
+  };
   const flip = h('button', { class: 'btn s flip', onclick: () => { facing = facing === 'user' ? 'environment' : 'user'; LS.set('scout.hubcam', facing); if (scanner) scanner.stop(); startCam(); } }, ico('refresh', 16), 'Flip');
   viewCleanup = () => { stopped = true; clearTimeout(resetTimer); cyc.stop(); if (scanner) scanner.stop(); };
   async function startCam() { try { scanner = await startScanner(video, onText, facing); } catch (e) { status.textContent = camHelp(e); status.classList.add('err'); } }
@@ -1120,16 +1203,23 @@ function hubView() {
     if (!r.msg) { if (!current) status.textContent = 'Receiving… ' + r.have + ' of ' + r.total; return; }
     const m = r.msg;
     if (m.k === 'A') {
-      if (current && m.re === current.mid) { hubState.log.unshift({ who: current.who, at: Date.now(), got: current.got, out: current.out }); hubState.log = hubState.log.slice(0, 50); saveHub(); clearTimeout(resetTimer); standby('✓ Swapped with ' + current.who + '. Next phone!'); if (navigator.onLine) sync(); }
+      if (current && m.re === current.mid) {
+        hubState.log.unshift({ who: current.who, at: Date.now(), got: current.got, out: current.out, itemCount: current.items.length, items: current.items });
+        hubState.log = hubState.log.slice(0, 50); saveHub(); clearTimeout(resetTimer);
+        standby('✓ Swapped with ' + current.who + '. Next phone!');
+        if (navigator.onLine) sync();
+      }
       return;
     }
     if (m.k !== 'X' || handled.has(m.mid)) return;
     handled.add(m.mid);
-    if (String(m.org || '17190') !== activeOrg) {status.textContent='Select the same team on both devices';return;}
+    if (String(m.org || '17190') !== activeOrg) { status.textContent = 'Select the same team on both devices'; return; }
+    const items = incomingScoutSummary(m.push);
     const { got, msg } = buildReply(m, me().data.name);
-    current = { mid: m.mid, who: m.who || '?', got, out: msg.recs.length };
+    current = { mid: m.mid, who: m.who || '?', got, out: msg.recs.length, items };
     cyc.set(await makeFrames(msg));
     status.textContent = 'Got ' + got + ' from ' + current.who + '. Now point their phone at this screen.';
+    drawStats(); drawPanels();
     clearTimeout(resetTimer); resetTimer = setTimeout(() => standby(), 45000);
   }
   (async () => {
@@ -1138,12 +1228,21 @@ function hubView() {
     if (stopped) return;
     standby(); startCam();
   })();
-  drawStats();
-  return h('div', {},
-    h('div', { class: 'row' }, h('h1', { style: 'margin:0' }, 'Hub station'), h('span', { class: 'sp' }),
-      hubOnly ? h('button', { class: 'btn o s', onclick: logout }, ico('logout', 16), 'Log out') : h('button', { class: 'btn o s', onclick: () => go('more') }, ico('back', 16), 'Exit hub')),
+  drawStats(); drawPanels();
+  return h('div', { class: 'hub-view' },
+    h('div', { class: 'row' }, h('h1', { style: 'margin:0' }, 'Kiosk station'), h('span', { class: 'sp' }),
+      hubOnly ? h('button', { class: 'btn o s', onclick: logout }, ico('logout', 16), 'Log out') : h('button', { class: 'btn o s', onclick: () => go('more') }, ico('back', 16), 'Exit kiosk')),
     status, h('div', { class: 'hubgrid' }, h('div', {}, box, label), h('div', { class: 'camwrap' }, video, flip)),
-    statsEl, logEl);
+    statsEl,
+    h('div', { class: 'hub-panels' },
+      h('section', { class: 'hub-panel' },
+        h('div', { class: 'hub-panel-head' }, h('h2', {}, 'Upload history'), h('span', { class: 'badge' }, 'Who · what · when')),
+        logEl),
+      h('section', { class: 'hub-panel' },
+        h('div', { class: 'hub-panel-head' }, h('h2', {}, 'Currently on this device')),
+        deviceSummary, deviceEl)
+    )
+  );
 }
 
 /* --- backup files (AirDrop / Messages / Files) --- */
