@@ -1477,10 +1477,15 @@ function topbar() {
   return h('header', { class: 'top' }, h('img', { src: 'logo-white.png', class: 'logo-s', alt: '' }), h('span', { class: 'brand' }, 'MPHS Scout'), h('span', { class: 'sp' }),
     h('button', { class: 'pill' + (lastStatus.bad ? ' bad' : '') + (syncing ? ' spin' : ''), id: 'status', 'aria-label': 'Sync status', onclick: openSheet }, ico('refresh', 14), h('span', { class: 't' }, pillText())));
 }
+function profileShortcut() {
+  if(kioskMode || !me()) return null;
+  return h('button',{class:'profile-shortcut',type:'button','aria-label':'Open your profile',onclick:()=>go('profile')},avatarNode(me().data.photo,me().data.name));
+}
 function navbar() {
-  const active = { board: 'board', team: 'board', field: 'events', events: 'events', pit: 'pit', saved: 'saved', edit: 'saved', more: 'more', admin: 'more', exchange: 'more' }[view.name];
-  return h('nav', { class: 'bar' }, [['board', 'board', 'Board'], ['events', 'flag', 'Events'], ['pit', 'wrench', 'Pit'], ['saved', 'save', 'Saved'], ['more', 'more', 'More']]
-    .map(([k, i, l]) => h('button', { class: active === k ? 'on' : '', onclick: () => go(k) }, ico(i, 24), l)));
+  const active = { board:'board',team:'board',field:'events',events:'events',pit:'pit',saved:'saved',edit:'saved',more:'more',admin:'more',exchange:isAdmin()?'more':'profile',profile:'profile' }[view.name];
+  const items=[['board','board','Board'],['events','flag','Events'],['pit','wrench','Pit'],['saved','save','Saved']];
+  if(isAdmin()) items.push(['more','more','More']);
+  return h('nav',{class:'bar'},items.map(([k,i,l])=>h('button',{class:active===k?'on':'',onclick:()=>go(k)},ico(i,24),l)));
 }
 function go(name, arg) { captureLayout(); view = { name, arg: arg ?? null }; render(); scrollTo(0, 0); }
 let viewCleanup = null;
@@ -1492,7 +1497,8 @@ function render() {
   if (!hasSession()) { app.replaceChildren(loginView()); drawSheet(); return; }
   if ((kioskMode || me().data.role === 'hub') && view.name !== 'hub') view = { name: 'hub', arg: null };
   const y = scrollY;
-  app.replaceChildren(topbar(), kioskMode ? h('div',{class:'team-label'},'Kiosk · P.P.R. + Hiveminds') : isAdmin() ? teamSwitch() : h('div',{class:'team-label'},'#'+activeOrg+' '+TEAMS[activeOrg].name), h('main', { class: view.name === 'hub' ? 'wide' : '' }, (views[view.name] || views.board)(view.arg)), view.name === 'hub' ? null : navbar());
+  const teamArea=kioskMode?h('div',{class:'team-label'},'Kiosk · P.P.R. + Hiveminds'):h('div',{class:'team-strip'},isAdmin()?teamSwitch():h('div',{class:'team-label'},'#'+activeOrg+' '+TEAMS[activeOrg].name),profileShortcut());
+  app.replaceChildren(topbar(),teamArea,h('main',{class:view.name==='hub'?'wide':''},(views[view.name]||views.board)(view.arg)),view.name==='hub'?null:navbar());
   scrollTo(0, y); drawSheet();
 }
 function setStatus(text, bad) {
