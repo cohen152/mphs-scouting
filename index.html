@@ -984,7 +984,7 @@ async function signIn(name, pw, msgEl, btn) {
     if (!j.ok) { msgEl.textContent = j.error || 'The server rejected sign-in without a reason.'; btn.disabled = false; return; }
     if (j.version !== 2) { msgEl.textContent = 'Your PIN was accepted, but the backend is an incompatible version. Deploy the latest Code.gs as a New version in Apps Script, then reset this app to its built-in connection settings.'; btn.disabled = false; return; }
     if (!j.user || j.user.id !== loginUser.id || !j.user.data || typeof j.token !== 'string' || !j.token) { msgEl.textContent = 'The server returned an incomplete login. Ask your admin to redeploy the current backend.'; btn.disabled = false; return; }
-    await loginTransition({...j.user.data,photo:j.user.data.photo||loginUser.photo||''});
+    loginTransition({...j.user.data,photo:j.user.data.photo||loginUser.photo||''});
     if (version !== scopeVersion) return;
     records[j.user.id] = { ...j.user, dirty: false };
     session = j.user.id; auth = { token: j.token, isDefault: !!j.isDefault };
@@ -997,7 +997,7 @@ async function signIn(name, pw, msgEl, btn) {
     if (version !== scopeVersion) return;
     const c = creds[key], hs = c ? await sha('mphs|' + key + '|' + pw) : '';
     if (c && hs && hs === c.h && records[c.id] && !records[c.id].deleted) {
-      await loginTransition({...loginUser,photo:loginUser.photo||records[c.id].data.photo||''});
+      loginTransition({...loginUser,photo:loginUser.photo||records[c.id].data.photo||''});
       if (version !== scopeVersion) return;
       session = c.id; auth = { token: c.token, isDefault: c.d }; persist(); render(); sync(); toast('Signed in offline'); return;
     }
