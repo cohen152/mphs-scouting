@@ -675,7 +675,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-04.4';
+const APP_BUILD = '2026-12-04.5';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -729,7 +729,7 @@ async function forceAppUpdate(btn) {
     const response = await fetch(checkUrl.href, { cache: 'no-store' });
     if (!response.ok) throw new Error('Could not check the latest app files.');
     const latestHtml = await response.text();
-    const latestBuild = (latestHtml.match(/const APP_BUILD = ['"]([^'"]+)['"]/) || [])[1];
+    const latestBuild = (latestHtml.match(/const APP_BUILD = '([^']+)'/) || [])[1];
     if (!latestBuild) throw new Error('The latest app version could not be identified.');
     toast(latestBuild !== APP_BUILD ? 'Update ' + latestBuild + ' found. Refreshing…' : 'Refreshing app files…');
     const reloadUrl = new URL(location.href);
