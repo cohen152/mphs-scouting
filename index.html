@@ -286,14 +286,15 @@ for (const r of Object.values(records)) r.org ||= '17190';
 const orgOf = r => String(r.org || '17190');
 const scopedRecords = () => Object.values(records).filter(r => orgOf(r) === activeOrg);
 let roster = LS.get('scout.roster', {}), loginTeam = null, loginUser = null, rosterLoading = false;
+let kioskMode = false;
 let scopeVersion = 0;
 function switchTeam(org) {
   if (!TEAMS[org] || org === activeOrg || syncing) return;
-  if (session && me() && !isAdmin() && org !== orgOf(me())) return;
+  if (!kioskMode && session && me() && !isAdmin() && org !== orgOf(me())) return;
   persist(); activeOrg = org; scopeVersion++;
   since = LS.get('scout.since.' + org,0);
   hubState = LS.get('scout.hub.' + org,{lastAt:0,log:[]});
-  view = {name:'board',arg:null}; sheetOpen = false;
+  view = kioskMode ? {name:'hub',arg:null} : {name:'board',arg:null}; sheetOpen = false;
   persist(); render(); sync();
 }
 function teamSwitch() {
@@ -321,7 +322,8 @@ function persist() {
 }
 const activeOf = type => scopedRecords().filter(r => r.type === type && !r.deleted);
 const users = () => activeOf('user');
-const me = () => { const r = session && records[session]; return r && r.type === 'user' && !r.deleted ? r : null; };
+const me = () => { if (kioskMode) return {id:'kiosk-device',type:'user',org:activeOrg,data:{name:'Kiosk station',role:'hub'}}; const r = session && records[session]; return r && r.type === 'user' && !r.deleted ? r : null; };
+const hasSession = () => kioskMode || (!!me() && !!auth.token);
 const isAdmin = () => !!me() && me().data.role === 'admin';
 const userName = (id, fallback) => (records[id] && !records[id].deleted ? records[id].data.name : fallback) || fallback || '?';
 const pendingList = () => scopedRecords().filter(r => r.dirty && !r.rejected);
@@ -670,7 +672,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-11-21.10';
+const APP_BUILD = '2026-12-04.1';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -719,6 +721,14 @@ views.more = () => {
     h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', {}, me().data.name), h('span', { class: 'badge' }, me().data.role))),
     auth.isDefault ? h('div', { class: 'notice' }, 'You are still using the default PIN (1111). Please change it below.') : null,
     isAdmin() ? h('button', { class: 'btn full', onclick: () => go('admin') }, ico('shield', 18), 'Admin: users & teams') : null,
+    isAdmin() ? h('button', { class: 'btn o full', onclick: async ev => {
+      const btn=ev.currentTarget; btn.disabled=true;
+      try { const j=await api({action:'kioskProvision',userId:session,token:auth.token});
+        if(!j.ok || !j.token) throw new Error(j.error || 'Kiosk authorization failed');
+        LS.set('scout.kioskToken',j.token); LS.set('scout.kioskOrg',activeOrg);
+        toast('This device is authorized as a kiosk. Log out, then choose Kiosk.');
+      } catch(e) { toast(e.message || String(e)); } finally { btn.disabled=false; }
+    } }, ico('shield',18), 'Authorize this device as kiosk') : null,
     isAdmin() ? layoutTools() : null,
     h('h2', {}, 'Change PIN'), oldPw, newPw, conf, pwBtn,
     h('h2', {}, 'Sync'),
@@ -816,7 +826,7 @@ async function api(payload) {
   try { j = JSON.parse(txt); } catch { throw new Error('Server sent a web page, not data: ' + txt.slice(0, 60).replace(/\s+/g, ' ')); }
   return j;
 }
-function logout() { scopeVersion++; session = null; auth = {}; loginTeam = null; loginUser = null; sheetOpen = false; persist(); render(); }
+function logout() { scopeVersion++; kioskMode = false; session = null; auth = {}; loginTeam = null; loginUser = null; sheetOpen = false; view = {name:'board',arg:null}; persist(); render(); }
 
 async function signIn(name, pw, msgEl, btn) {
   name = name.trim();
@@ -913,10 +923,20 @@ function loginView() {
   const msg = h('p', {class:'err',role:'status'}, loginMsg);
   let controls;
   if (!loginTeam) {
-    controls = Object.entries(TEAMS).map(([id,t]) => h('button',{class:'team-choice t'+id,onclick:async()=>{
-      activeOrg=id; since=LS.get('scout.since.'+id,0); hubState=LS.get('scout.hub.'+id,{lastAt:0,log:[]});
-      scopeVersion++; loginTeam=id; loginUser=null; loginMsg=''; render(); await refreshRoster(id);
-    }},'#'+id+' '+t.name));
+    controls = [
+      ...Object.entries(TEAMS).map(([id,t]) => h('button',{class:'team-choice t'+id,onclick:async()=>{
+        activeOrg=id; since=LS.get('scout.since.'+id,0); hubState=LS.get('scout.hub.'+id,{lastAt:0,log:[]});
+        scopeVersion++; loginTeam=id; loginUser=null; loginMsg=''; render(); await refreshRoster(id);
+      }},'#'+id+' '+t.name)),
+      h('button',{class:'team-choice',onclick:()=>{
+        const token=LS.get('scout.kioskToken','');
+        if (!token) { loginMsg='This device needs one-time admin authorization. Sign in as an admin, then choose “Authorize this device as kiosk” under More.'; render(); return; }
+        kioskMode=true; loginTeam=null; loginUser=null; loginMsg='';
+        activeOrg=LS.get('scout.kioskOrg','17190'); if(!TEAMS[activeOrg]) activeOrg='17190';
+        since=LS.get('scout.since.'+activeOrg,0); hubState=LS.get('scout.hub.'+activeOrg,{lastAt:0,log:[]});
+        scopeVersion++; view={name:'hub',arg:null}; render(); sync();
+      }},'Open Kiosk station')
+    ];
   } else if (!loginUser) {
     controls = [h('button',{class:'login-back',onclick:()=>{loginTeam=null;loginMsg='';render();}},'← Teams'),
       h('p',{},'#'+loginTeam+' '+TEAMS[loginTeam].name),
@@ -932,7 +952,8 @@ function loginView() {
       h('div',{class:'pin-pad'},['1','2','3','4','5','6','7','8','9','Clear','0','⌫'].map(k=>h('button',{type:'button','aria-label':k==='⌫'?'Backspace':k,onclick:()=>{pin.value=k==='Clear'?'':k==='⌫'?pin.value.slice(0,-1):(pin.value+k).slice(0,4);}},k))),msg,btn];
   }
   const out = [h('img',{src:'logo-white.png',alt:'MPHS',class:'big-logo',draggable:'false',onclick:tapLogo}),
-    h('h1',{},'MPHS Scout'),h('p',{class:'sub'},'Sign in to start scouting'),h('div',{class:'login-panel'},controls)];
+    h('h1',{},'MPHS Scout'),h('p',{class:'sub'},'Sign in to start scouting'),h('div',{class:'login-panel'},controls),
+    loginMsg ? h('p',{class:'err',role:'status'},loginMsg) : null];
   if (showSetup) {
     const url = h('input', { placeholder: 'Backend URL', value: settings.url, autocapitalize: 'off' });
     const key = h('input', { placeholder: 'Team key', value: settings.key, autocapitalize: 'off' });
@@ -1148,7 +1169,7 @@ function incomingScoutSummary(list) {
   });
 }
 function hubView() {
-  const hubOnly = me().data.role === 'hub';
+  const hubOnly = kioskMode || me().data.role === 'hub';
   const box = h('div', { class: 'qrbox idle' }, h('canvas', {}), h('img', { src: 'logo-white.png', alt: '' }));
   const canvas = $('canvas', box), label = h('div', { class: 'meta qlabel' }), video = h('video', { class: 'cam', playsinline: '', muted: '' });
   const status = h('div', { class: 'xstat' }, 'Getting ready…'), statsEl = h('div', { class: 'stats3' });
@@ -1213,7 +1234,13 @@ function hubView() {
     }
     if (m.k !== 'X' || handled.has(m.mid)) return;
     handled.add(m.mid);
-    if (String(m.org || '17190') !== activeOrg) { status.textContent = 'Select the same team on both devices'; return; }
+    const incomingOrg = String(m.org || '17190');
+    if (kioskMode && TEAMS[incomingOrg]) {
+      activeOrg = incomingOrg; since = LS.get('scout.since.' + incomingOrg,0);
+      hubState = LS.get('scout.hub.' + incomingOrg,{lastAt:0,log:[]});
+      LS.set('scout.kioskOrg',incomingOrg); persist();
+      const sw=$('.team-switch'); if(sw) [...sw.querySelectorAll('button')].forEach((b,i)=>{b.classList.toggle('selected',Object.keys(TEAMS)[i]===incomingOrg);b.setAttribute('aria-pressed',Object.keys(TEAMS)[i]===incomingOrg);});
+    } else if (incomingOrg !== activeOrg) { status.textContent = 'Select the same team on both devices'; return; }
     const items = incomingScoutSummary(m.push);
     const { got, msg } = buildReply(m, me().data.name);
     current = { mid: m.mid, who: m.who || '?', got, out: msg.recs.length, items };
@@ -1296,10 +1323,10 @@ function render() {
   document.body.classList.toggle('login-mode',!me() || !auth.token);
   document.body.classList.toggle('hiveminds',activeOrg==='17300');
   if (viewCleanup) { try { viewCleanup(); } catch {} viewCleanup = null; }
-  if (!me() || !auth.token) { app.replaceChildren(loginView()); drawSheet(); return; }
-  if (me().data.role === 'hub' && view.name !== 'hub') view = { name: 'hub', arg: null };
+  if (!hasSession()) { app.replaceChildren(loginView()); drawSheet(); return; }
+  if ((kioskMode || me().data.role === 'hub') && view.name !== 'hub') view = { name: 'hub', arg: null };
   const y = scrollY;
-  app.replaceChildren(topbar(), isAdmin() ? teamSwitch() : h('div',{class:'team-label'},'#'+activeOrg+' '+TEAMS[activeOrg].name), h('main', { class: view.name === 'hub' ? 'wide' : '' }, (views[view.name] || views.board)(view.arg)), view.name === 'hub' ? null : navbar());
+  app.replaceChildren(topbar(), (isAdmin() || kioskMode) ? teamSwitch() : h('div',{class:'team-label'},'#'+activeOrg+' '+TEAMS[activeOrg].name), h('main', { class: view.name === 'hub' ? 'wide' : '' }, (views[view.name] || views.board)(view.arg)), view.name === 'hub' ? null : navbar());
   scrollTo(0, y); drawSheet();
 }
 function setStatus(text, bad) {
@@ -1341,19 +1368,23 @@ function drawSheet() {
 /* ================= sync ================= */
 async function sync(manual) {
   if (!settings.url) { lastError = 'Backend URL is empty'; setStatus('No server set', true); return false; }
-  if (!session || !auth.token) return false;
+  if (!hasSession()) return false;
   if (syncing) { if (!manual) return false; while (syncing) await new Promise(r => setTimeout(r, 200)); }
   syncing = true; lastError = ''; setStatus('Syncing…');
   const usersBefore = users().length; const version = scopeVersion;
   try {
     const pending = pendingList();
     const snap = Object.fromEntries(pending.map(r => [r.id, r.updatedAt]));
-    const j = await api({ userId: session, token: auth.token, since, records: pending.map(({ dirty, ...r }) => r) });
+    const j = kioskMode
+      ? await api({ action:'kioskSync', kioskToken:LS.get('scout.kioskToken',''), since, records:pending.filter(r=>r.type==='field'||r.type==='pit').map(({dirty,...r})=>r) })
+      : await api({ userId: session, token: auth.token, since, records: pending.map(({ dirty, ...r }) => r) });
     if (version !== scopeVersion) return false;
     if (!j.ok) throw new Error(j.error || 'Server error');
     if (j.auth === false) {
+      const wasKiosk = kioskMode;
+      if (wasKiosk) { LS.set('scout.kioskToken',''); kioskMode=false; }
       session = null; auth = {}; persist(); syncing = false; setStatus('Signed out', true); render();
-      loginMsg = ''; toast('Please sign in again — your saved entries are kept'); return false;
+      loginMsg = ''; toast(wasKiosk ? 'Kiosk authorization expired. Ask an admin to authorize this device again.' : 'Please sign in again — your saved entries are kept'); return false;
     }
     const rejected = new Set(j.rejected || []);
     for (const r of pending) {
