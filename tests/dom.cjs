@@ -4,9 +4,13 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  const backend=makeBackend();seed(backend);let online=true;
  const html=fs.readFileSync(__dirname+'/../index.html','utf8');
  assert(html.includes('function cropProfilePhoto'));
+ assert(html.includes('settingsCard'));
+ assert(html.includes('Profile picture'));
+ assert(html.includes('Sign-in security'));
+ assert(html.includes('Backups & exports'));
  assert(html.includes('profile-crop-canvas'));
  assert(html.includes('targetId:targetId||session'));
- assert(html.includes("const APP_BUILD = '2026-12-05.2'"));
+ assert(html.includes("const APP_BUILD = '2026-12-05.3'"));
  assert(html.includes("cache:'no-store'"));
  assert(html.includes('rosterRefreshLoop'));
  assert(html.includes('fieldMapEditor'));
@@ -75,7 +79,7 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  assert(w.document.querySelector('.profile-shortcut'),'Admins should have a profile shortcut');
  await click('Show layout report');
  const layout=JSON.parse(w.document.querySelector('[aria-label="Layout report"]').value);
- assert.equal(layout.build,'2026-12-05.2');
+ assert.equal(layout.build,'2026-12-05.3');
  assert(layout.samples['17190/board'],'Layout report should retain the prior tab');
  assert(layout.samples['17190/more'],'Layout report should include the current tab');
  assert(!JSON.stringify(layout).includes(ev('auth.token')),'Layout report must not include the session token');
