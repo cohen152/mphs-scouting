@@ -155,3 +155,5 @@ The frontend and backend must be deployed together. The frontend build label is 
 - Advanced backend URL and team key are tucked into an admin-only disclosure with a warning-style explanation; routine actions use plain-language labels.
 - Removed the duplicate profile photo editor and PIN controls from the More dashboard; these now live on the profile page.
 - Updated service-worker cache and app build.
+
+- Renamed the admin bottom-navigation entry from More to Settings and clarified the page title to make the destination easier to recognize.
