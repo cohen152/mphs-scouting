@@ -145,3 +145,13 @@ The frontend and backend must be deployed together. The frontend build label is 
 - Regular users can only change or remove their own picture.
 - Backend profile action validates the signed-in session and enforces admin-only cross-user changes. Target photos remain stored on the target user's existing Users record.
 - Updated service-worker cache and app build.
+
+
+# Simplify profile and More settings — build 2026-12-05.3
+
+- Profile avatar opens a focused Your Profile page with distinct Profile picture, Sign-in security, Sync status, and Account sections.
+- Profile photo editing remains available to users for their own account; admins retain the member selector for team photo management.
+- More is reorganized into Administration, Sync & connection, Offline transfer, Backups & exports, and App updates.
+- Advanced backend URL and team key are tucked into an admin-only disclosure with a warning-style explanation; routine actions use plain-language labels.
+- Removed the duplicate profile photo editor and PIN controls from the More dashboard; these now live on the profile page.
+- Updated service-worker cache and app build.
