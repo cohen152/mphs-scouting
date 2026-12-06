@@ -89,10 +89,15 @@ function directory_(body) {
 function updateProfile_(body, now) {
   const actor = authedUser_(body.userId, body.token);
   if (!actor) return out_({ok:false,error:'Please sign in again'});
+  const targetId = String(body.targetId || actor.id);
+  const target = findUser_(targetId);
+  if (!target) return out_({ok:false,error:'No such user'});
+  if (target.id !== actor.id && actor.data.role !== 'admin') return out_({ok:false,error:'Admins only'});
+  if (target.id !== actor.id && !scope_(actor,owner_(target))) return out_({ok:false,error:'Team access denied'});
   const photo = String(body.photo || '');
   if (photo && (photo.length > 28000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo)))
     return out_({ok:false,error:'Photo must be a compressed JPEG under the size limit'});
-  const updated = {id:actor.id,type:'user',org:owner_(actor),data:Object.assign({},actor.data,{photo:photo}),updatedAt:now,deleted:false};
+  const updated = {id:target.id,type:'user',org:owner_(target),data:Object.assign({},target.data,{photo:photo}),updatedAt:now,deleted:false};
   upsertMany_('user',[updated],now);
   return out_({ok:true,user:updated});
 }
