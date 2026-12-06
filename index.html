@@ -177,6 +177,7 @@ a.lnk{color:var(--pl);text-decoration:underline;word-break:break-all}
 .seg2 button{border:0;background:transparent;color:var(--mute);font-family:var(--disp);font-size:19px;letter-spacing:.06em;text-transform:uppercase;padding:9px 0;border-radius:10px}
 .seg2 button.on{background:var(--p);color:#fff}
  .field-map-editor{margin:8px 0 14px}.field-map-canvas{display:block;width:100%;height:auto;aspect-ratio:660/420;border-radius:12px;border:1px solid var(--line);touch-action:none;background:#aaa}.field-map-tools{margin-bottom:8px}.star-rating{display:flex;gap:8px}.star-rating button{border:1px solid var(--line);background:var(--bg);color:#747986;border-radius:10px;font-size:28px;min-width:44px;min-height:44px}.star-rating button.on{color:#ffd34e;background:#51462a;border-color:#ffd34e}
+ .profile-crop-overlay{position:fixed;inset:0;z-index:10000;background:#000b;display:grid;place-items:center;padding:18px}.profile-crop-dialog{width:min(100%,390px);max-height:92dvh;overflow:auto;background:var(--card);color:var(--text);border-radius:18px;padding:18px;box-shadow:0 18px 60px #0007}.profile-crop-dialog h2{margin:0 0 6px}.profile-crop-canvas{display:block;width:min(100%,300px);aspect-ratio:1;margin:12px auto;border-radius:12px;touch-action:none;background:#222}.profile-crop-dialog input[type=range]{width:100%}.profile-target{width:100%;margin:8px 0 12px}
  .profile-map-block{margin:12px 0}.profile-map-block>b{display:block;margin-bottom:7px}.profile-ratings{display:grid;gap:8px;margin:8px 0}.match-section{margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--card)}.match-section h2{margin:0 0 3px}.match-section>.meta{margin:0 0 12px}.match-question{margin:12px 0}.match-counter{padding:12px 0;border-bottom:1px solid var(--line)}.match-counter-controls{align-items:center;gap:14px}.match-counter-controls .btn{min-width:52px;min-height:48px;font-size:22px}.match-count{font-size:26px;min-width:40px;text-align:center}.match-save{position:sticky;bottom:12px;z-index:3;box-shadow:0 4px 20px #0003}
 /* offline exchange + hub */
 .qrbox{background:#fff;border-radius:18px;padding:8px;width:min(100%,360px);aspect-ratio:1;margin:12px auto;display:grid;place-items:center}
@@ -817,7 +818,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-05.1';
+const APP_BUILD = '2026-12-05.2';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -906,20 +907,31 @@ function layoutTools() {
 
 
 function profileEditor() {
-  const u=me(), photo=u && u.data.photo || '';
+  const own=me();
+  let targetId=own.id;
+  const teamUsers=()=>users().filter(u=>!u.deleted).sort((a,b)=>a.data.name.localeCompare(b.data.name));
   const file=h('input',{type:'file',accept:'image/*',style:'display:none','aria-label':'Choose profile photo',onchange:e=>{
-    const f=e.target.files && e.target.files[0]; e.target.value=''; if(f) saveProfilePhoto(f);
+    const f=e.target.files&&e.target.files[0];e.target.value='';if(f)saveProfilePhoto(f,targetId);
   }});
-  return h('section',{},h('h2',{},'Profile photo'),
-    h('div',{class:'profile-editor'},avatarNode(photo,u.data.name),
-      h('div',{class:'profile-editor-copy'},h('strong',{},u.data.name),
-        h('div',{class:'meta'},'Shown to teammates on the sign-in screen'),
-        h('div',{class:'profile-editor-actions'},
-          h('button',{class:'btn s',onclick:()=>file.click()},photo?'Change photo':'Add photo'),
-          photo?h('button',{class:'btn o s',onclick:()=>saveProfilePhoto(null)},'Remove'):null))),
-    file);
+  const targetSelect=isAdmin()?h('select',{class:'profile-target', 'aria-label':'Choose whose profile photo to edit',onchange:e=>{targetId=e.target.value;refresh();}},
+    teamUsers().map(u=>h('option',{value:u.id,selected:u.id===targetId},u.data.name+(u.id===own.id?' (you)':'')))):null;
+  const root=h('section',{class:'profile-photo-section'});
+  function refresh(){
+    const target=teamUsers().find(u=>u.id===targetId)||own;
+    root.replaceChildren(h('h2',{},isAdmin()?'Profile photos':'Profile photo'),
+      isAdmin()?h('p',{class:'meta'},'Admins can update profile pictures for members of the selected team.'):null,
+      targetSelect,
+      h('div',{class:'profile-editor'},avatarNode(target.data.photo||'',target.data.name),
+        h('div',{class:'profile-editor-copy'},h('strong',{},target.data.name),
+          h('div',{class:'meta'},'Shown to teammates on the sign-in screen'),
+          h('div',{class:'profile-editor-actions'},
+            h('button',{class:'btn s',onclick:()=>file.click()},target.data.photo?'Crop / change photo':'Add photo'),
+            target.data.photo?h('button',{class:'btn o s',onclick:()=>saveProfilePhoto(null,target.id)},'Remove'):null))),
+      file);
+  }
+  refresh();return root;
 }
-function compressProfilePhoto(file) {
+function cropProfilePhoto(file) {
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onerror=()=>reject(new Error('Could not read that image.'));
@@ -927,38 +939,46 @@ function compressProfilePhoto(file) {
       const img=new Image();
       img.onerror=()=>reject(new Error('That image could not be opened.'));
       img.onload=()=>{
-        const side=Math.min(img.naturalWidth||img.width,img.naturalHeight||img.height);
-        const sx=((img.naturalWidth||img.width)-side)/2, sy=((img.naturalHeight||img.height)-side)/2;
-        let size=240, quality=.72, data='';
-        for(let attempt=0;attempt<8;attempt++){
-          const canvas=document.createElement('canvas');canvas.width=size;canvas.height=size;
-          let ctx=null;try{ctx=canvas.getContext('2d');}catch(e){}
-          if(!ctx){reject(new Error('Image processing is unavailable on this device.'));return;}
-          ctx.drawImage(img,sx,sy,side,side,0,0,size,size);
-          data=canvas.toDataURL('image/jpeg',quality);
-          if(data.length<=28000){resolve(data);return;}
-          if(quality>.52) quality-=.08; else size=Math.max(128,Math.round(size*.82));
-        }
-        if(data.length<=28000) resolve(data); else reject(new Error('That photo is too detailed. Try a smaller image.'));
+        const size=300,canvas=h('canvas',{class:'profile-crop-canvas',width:size,height:size});
+        const ctx=canvas.getContext('2d');
+        if(!ctx){reject(new Error('Image cropping is unavailable on this device.'));return;}
+        let zoom=1,panX=0,panY=0,drag=null;
+        const minSide=Math.min(img.naturalWidth||img.width,img.naturalHeight||img.height);
+        const base=size/minSide;
+        const clamp=()=>{const w=img.width*base*zoom,hg=img.height*base*zoom;panX=Math.max(-(w-size)/2,Math.min((w-size)/2,panX));panY=Math.max(-(hg-size)/2,Math.min((hg-size)/2,panY));};
+        const draw=()=>{clamp();const w=img.width*base*zoom,hg=img.height*base*zoom;ctx.clearRect(0,0,size,size);ctx.fillStyle='#111';ctx.fillRect(0,0,size,size);ctx.drawImage(img,(size-w)/2+panX,(size-hg)/2+panY,w,hg);};
+        const zoomer=h('input',{type:'range',min:'1',max:'3',step:'.01',value:'1','aria-label':'Zoom crop',oninput:e=>{zoom=Number(e.target.value);draw();}});
+        const modal=h('div',{class:'profile-crop-overlay',role:'dialog','aria-modal':'true','aria-label':'Crop profile picture'},
+          h('div',{class:'profile-crop-dialog'},h('h2',{},'Crop profile picture'),
+            h('p',{class:'meta'},'Drag the image to reposition it. Pinch or use the zoom slider to frame your photo.'),
+            canvas,h('label',{class:'l'},'Zoom'),zoomer,
+            h('div',{class:'row',style:'margin-top:14px'},h('button',{class:'btn o',onclick:()=>{modal.remove();resolve(null);}},'Cancel'),
+              h('button',{class:'btn',onclick:()=>{draw();const out=document.createElement('canvas');out.width=240;out.height=240;out.getContext('2d').drawImage(canvas,0,0,240,240);let q=.78,data=out.toDataURL('image/jpeg',q);while(data.length>28000&&q>.48){q-=.06;data=out.toDataURL('image/jpeg',q);}if(data.length>28000){toast('Could not compress this crop enough.');return;}modal.remove();resolve(data);}},'Use photo'))));
+        canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,px:panX,py:panY};});
+        canvas.addEventListener('pointermove',e=>{if(!drag)return;const r=canvas.getBoundingClientRect();const factor=size/r.width;panX=drag.px+(e.clientX-drag.x)*factor;panY=drag.py+(e.clientY-drag.y)*factor;draw();});
+        const end=()=>{drag=null;};canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
+        document.body.append(modal);draw();
       };
       img.src=reader.result;
     };
     reader.readAsDataURL(file);
   });
 }
-async function saveProfilePhoto(file) {
+async function saveProfilePhoto(file,targetId) {
   if(!navigator.onLine){toast('Connect to the internet to update your profile photo.');return;}
   if(syncing){toast('Wait for the current sync to finish.');return;}
   if(file && (!file.type || !file.type.startsWith('image/'))){toast('Choose an image file.');return;}
   if(file && file.size>12*1024*1024){toast('Choose a photo under 12 MB.');return;}
   try{
-    const photo=file?await compressProfilePhoto(file):'';
-    const j=await api({action:'profile',userId:session,token:auth.token,photo});
+    const photo=file?await cropProfilePhoto(file):'';
+    if(file&&!photo)return;
+    const j=await api({action:'profile',userId:session,token:auth.token,targetId:targetId||session,photo});
     if(!j.ok) throw new Error(j.error||'Could not update profile photo.');
-    const current=me();
-    records[session]={...current,...(j.user||{}),data:{...current.data,photo},updatedAt:(j.user&&j.user.updatedAt)||Date.now(),dirty:false};
+    const current=records[targetId||session]||me();
+    const savedId=(j.user&&j.user.id)||targetId||session;
+    records[savedId]={...current,...(j.user||{}),data:{...current.data,photo},updatedAt:(j.user&&j.user.updatedAt)||Date.now(),dirty:false};
     const homeOrg=orgOf(current);
-    roster[homeOrg]=(roster[homeOrg]||[]).map(x=>x.id===session?{...x,photo}:x);
+    roster[homeOrg]=(roster[homeOrg]||[]).map(x=>x.id===savedId?{...x,photo}:x);
     LS.set('scout.roster',roster);persist();render();
     toast(photo?'Profile photo updated':'Profile photo removed');
   }catch(e){toast(e.message||'Could not update profile photo.');}
