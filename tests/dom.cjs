@@ -3,7 +3,7 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
 (async()=>{
  const backend=makeBackend();seed(backend);let online=true;
  const html=fs.readFileSync(__dirname+'/../index.html','utf8');
- assert(html.includes("const APP_BUILD = '2026-12-05.1'"));
+ assert(html.includes("const APP_BUILD = '2026-12-05.2'"));
  assert(html.includes("cache:'no-store'"));
  assert(html.includes('rosterRefreshLoop'));
  assert(html.includes('fieldMapEditor'));
@@ -72,7 +72,7 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  assert(w.document.querySelector('.profile-shortcut'),'Admins should have a profile shortcut');
  await click('Show layout report');
  const layout=JSON.parse(w.document.querySelector('[aria-label="Layout report"]').value);
- assert.equal(layout.build,'2026-12-05.1');
+ assert.equal(layout.build,'2026-12-05.2');
  assert(layout.samples['17190/board'],'Layout report should retain the prior tab');
  assert(layout.samples['17190/more'],'Layout report should include the current tab');
  assert(!JSON.stringify(layout).includes(ev('auth.token')),'Layout report must not include the session token');
@@ -97,3 +97,8 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  assert.equal(ev("Object.values(records).filter(r=>r.type==='field'&&r.org==='17190').length"),1);
  console.log('DOM checks passed: login/keypad, home-team roster, admin switching, isolated data, PIN change, offline login, QR scope and role rejection.');dom.window.close();
 })().catch(e=>{console.error(e);process.exit(1)});
+
+assert(html.includes('function cropProfilePhoto'));
+assert(html.includes('profile-crop-canvas'));
+assert(html.includes('targetId:targetId||session'));
+assert(backend.includes("actor.data.role !== 'admin'"));
