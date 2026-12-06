@@ -178,6 +178,7 @@ a.lnk{color:var(--pl);text-decoration:underline;word-break:break-all}
 .seg2 button.on{background:var(--p);color:#fff}
  .field-map-editor{margin:8px 0 14px}.field-map-canvas{display:block;width:100%;height:auto;aspect-ratio:660/420;border-radius:12px;border:1px solid var(--line);touch-action:none;background:#aaa}.field-map-tools{margin-bottom:8px}.star-rating{display:flex;gap:8px}.star-rating button{border:1px solid var(--line);background:var(--bg);color:#747986;border-radius:10px;font-size:28px;min-width:44px;min-height:44px}.star-rating button.on{color:#ffd34e;background:#51462a;border-color:#ffd34e}
  .profile-crop-overlay{position:fixed;inset:0;z-index:10000;background:#000b;display:grid;place-items:center;padding:18px}.profile-crop-dialog{width:min(100%,390px);max-height:92dvh;overflow:auto;background:var(--card);color:var(--text);border-radius:18px;padding:18px;box-shadow:0 18px 60px #0007}.profile-crop-dialog h2{margin:0 0 6px}.profile-crop-canvas{display:block;width:min(100%,300px);aspect-ratio:1;margin:12px auto;border-radius:12px;touch-action:none;background:#222}.profile-crop-dialog input[type=range]{width:100%}.profile-target{width:100%;margin:8px 0 12px}
+ .settings-page{padding-bottom:18px}.settings-page>h1{margin-bottom:2px}.settings-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:14px 0}.settings-card-heading h2{margin:0 0 3px;padding:0;border:0;color:var(--pl)}.settings-card-heading .meta{margin:0 0 10px}.settings-card>.btn.full{margin-top:9px}.settings-stat{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--bg);border-radius:12px;margin:8px 0 12px}.settings-stat strong{font:30px var(--disp);color:var(--pl)}.settings-stat span{font-size:13px;color:var(--mute)}.settings-disclosure{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:14px 0;padding:12px 14px}.settings-disclosure summary{display:flex;flex-direction:column;gap:2px;cursor:pointer;font-weight:650;list-style:none}.settings-disclosure summary::-webkit-details-marker{display:none}.settings-disclosure summary:after{content:'＋';position:absolute;right:30px;color:var(--pl)}.settings-disclosure[open] summary:after{content:'−'}.settings-disclosure-body{padding-top:10px}.settings-logout{margin:18px 0 8px}
  .profile-map-block{margin:12px 0}.profile-map-block>b{display:block;margin-bottom:7px}.profile-ratings{display:grid;gap:8px;margin:8px 0}.match-section{margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--card)}.match-section h2{margin:0 0 3px}.match-section>.meta{margin:0 0 12px}.match-question{margin:12px 0}.match-counter{padding:12px 0;border-bottom:1px solid var(--line)}.match-counter-controls{align-items:center;gap:14px}.match-counter-controls .btn{min-width:52px;min-height:48px;font-size:22px}.match-count{font-size:26px;min-width:40px;text-align:center}.match-save{position:sticky;bottom:12px;z-index:3;box-shadow:0 4px 20px #0003}
 /* offline exchange + hub */
 .qrbox{background:#fff;border-radius:18px;padding:8px;width:min(100%,360px);aspect-ratio:1;margin:12px auto;display:grid;place-items:center}
@@ -818,7 +819,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-05.2';
+const APP_BUILD = '2026-12-05.3';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -984,52 +985,86 @@ async function saveProfilePhoto(file,targetId) {
   }catch(e){toast(e.message||'Could not update profile photo.');}
 }
 
+function settingsCard(title,description,children){
+  return h('section',{class:'settings-card'},h('div',{class:'settings-card-heading'},h('h2',{},title),description?h('p',{class:'meta'},description):null),...children);
+}
+function settingsDisclosure(title,description,children){
+  return h('details',{class:'settings-disclosure'},h('summary',{},h('span',{},title),h('span',{class:'meta'},description||'Tap to expand')),h('div',{class:'settings-disclosure-body'},...children));
+}
 views.more = () => {
   const oldPw = h('input', { type: 'password', inputmode:'numeric', maxlength:4, pattern:'[0-9]{4}', placeholder: 'Current PIN', autocomplete: 'current-password' });
   const newPw = h('input', { type: 'password', inputmode:'numeric', maxlength:4, pattern:'[0-9]{4}', placeholder: 'New PIN (4 digits)', autocomplete: 'new-password' });
   const conf = h('input', { type: 'password', inputmode:'numeric', maxlength:4, pattern:'[0-9]{4}', placeholder: 'Repeat new PIN', autocomplete: 'new-password' });
   const pwBtn = h('button', { class: 'btn full', onclick: () => changePassword(oldPw.value, newPw.value, conf.value, pwBtn) }, ico('key', 18), 'Update PIN');
-  return h('div', {},
-    h('h1', {}, 'More'),
-    (() => { const b = h('button', { class: 'btn full', onclick: () => forceAppUpdate(b) }, ico('refresh', 18), 'Force app update'); return b; })(),
-    profileEditor(),
-    h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', {}, me().data.name), h('span', { class: 'badge' }, me().data.role))),
-    auth.isDefault ? h('div', { class: 'notice' }, 'You are still using the default PIN (1111). Please change it below.') : null,
-    isAdmin() ? h('button', { class: 'btn full', onclick: () => go('admin') }, ico('shield', 18), 'Admin: users & teams') : null,
-    isAdmin() ? h('button', { class: 'btn o full', onclick: async ev => {
-      const btn=ev.currentTarget; btn.disabled=true;
-      try { const j=await api({action:'kioskProvision',userId:session,token:auth.token});
-        if(!j.ok || !j.token) throw new Error(j.error || 'Kiosk authorization failed');
-        LS.set('scout.kioskToken',j.token); LS.set('scout.kioskOrg',activeOrg);
-        toast('This device is authorized as a kiosk. Log out, then choose Kiosk.');
-      } catch(e) { toast(e.message || String(e)); } finally { btn.disabled=false; }
-    } }, ico('shield',18), 'Authorize this device as kiosk') : null,
-    isAdmin() ? layoutTools() : null,
-    h('h2', {}, 'Change PIN'), oldPw, newPw, conf, pwBtn,
-    h('h2', {}, 'Sync'),
-    h('div', { class: 'meta' }, pendingCount() + ' change(s) waiting to upload'),
-    h('button', { class: 'btn full', onclick: async () => { const ok = await sync(true); toast(ok ? 'Synced ✓' : (lastError || 'Could not sync')); go(isAdmin()?'more':'profile'); } }, ico('refresh', 18), 'Sync now'),
-    h('button', { class: 'btn o full', onclick: async () => { since = 0; persist(); const ok = await sync(true); toast(ok ? 'Re-downloaded everything' : (lastError || 'Could not sync')); } }, 'Re-download everything'),
-    h('h2', {}, 'No signal? Offline tools'),
-    h('div', { class: 'meta' }, unsharedCount() + ' entries not yet swapped with a hub'),
-    h('button', { class: 'btn full', onclick: () => go('exchange') }, ico('flag', 18), 'Swap data with the hub'),
-    (isAdmin() || me().data.role === 'hub') ? h('button', { class: 'btn o full', onclick: () => go('hub') }, ico('shield', 18), 'Open kiosk station on this device') : null,
-    h('div', { class: 'row', style: 'margin-top:10px' },
-      h('button', { class: 'btn o', onclick: exportBackup }, ico('download', 18), 'Share backup file'),
-      h('button', { class: 'btn o', onclick: () => $('#importfile').click() }, ico('plus', 18), 'Import backup')),
-    h('input', { id: 'importfile', type: 'file', accept: '.json,application/json', style: 'display:none', onchange: e => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); } }),
-    (() => { const b = h('button', { class: 'btn o full', onclick: () => qrSelfTest(b) }, 'Test QR tools'); return b; })(),
-    h('h2', {}, 'Export'),
-    h('div', { class: 'row' }, h('button', { class: 'btn o', onclick: () => exportCSV('field') }, ico('download', 18), 'Matches CSV'), h('button', { class: 'btn o', onclick: () => exportCSV('pit') }, ico('download', 18), 'Pit CSV')),
-    isAdmin() ? h('details', { style: 'margin-top:18px' }, h('summary', {}, 'Server settings (admin)'),
-      h('label', { class: 'l' }, 'Backend URL'), h('input', { value: settings.url, autocapitalize: 'off', onchange: e => { settings.url = e.target.value.trim(); persist(); sync(true); } }),
-      h('label', { class: 'l' }, 'Team key'), h('input', { value: settings.key, autocapitalize: 'off', onchange: e => { settings.key = e.target.value.trim(); persist(); sync(true); } }),
-      h('button', { class: 'btn o full', onclick: () => { settings = { url: DEFAULT_URL, key: DEFAULT_KEY }; since = 0; persist(); sync(true); toast('Reset to built-in settings'); go(isAdmin()?'more':'profile'); } }, 'Reset to built-in settings')) : null,
-    h('h2', {}, 'Account'),
-    h('button', { class: 'btn d full', onclick: logout }, ico('logout', 18), 'Log out'));
+  const force = h('button', {class:'btn full',onclick:()=>forceAppUpdate(force)},ico('refresh',18),'Check for app updates');
+  const adminActions=isAdmin()?[
+    h('button',{class:'btn full',onclick:()=>go('admin')},ico('shield',18),'Manage users & teams'),
+    h('button',{class:'btn o full',onclick:async ev=>{
+      const btn=ev.currentTarget;btn.disabled=true;
+      try{const j=await api({action:'kioskProvision',userId:session,token:auth.token});if(!j.ok||!j.token)throw new Error(j.error||'Kiosk authorization failed');LS.set('scout.kioskToken',j.token);LS.set('scout.kioskOrg',activeOrg);toast('This device is authorized as a kiosk. Log out, then choose Kiosk.');}
+      catch(e){toast(e.message||String(e));}finally{btn.disabled=false;}
+    }},ico('shield',18),'Set up this device as a kiosk'),
+    layoutTools()
+  ]:[];
+  const syncActions=[
+    h('div',{class:'settings-stat'},h('strong',{},String(pendingCount())),h('span',{},'changes waiting to upload')),
+    h('button',{class:'btn full',onclick:async()=>{const ok=await sync(true);toast(ok?'Everything is synced ✓':(lastError||'Could not sync'));}},ico('refresh',18),'Sync now'),
+    h('button',{class:'btn o full',onclick:async()=>{since=0;persist();const ok=await sync(true);toast(ok?'Data refreshed':(lastError||'Could not sync'));}},'Refresh all downloaded data')
+  ];
+  const offlineActions=[
+    h('div',{class:'settings-stat'},h('strong',{},String(unsharedCount())),h('span',{},'entries waiting to be swapped with a hub')),
+    h('button',{class:'btn full',onclick:()=>go('exchange')},ico('flag',18),'Transfer data with the hub'),
+    (isAdmin()||me().data.role==='hub')?h('button',{class:'btn o full',onclick:()=>go('hub')},ico('shield',18),'Open kiosk station'):null
+  ].filter(Boolean);
+  const backupActions=[
+    h('div',{class:'row'},h('button',{class:'btn o',onclick:exportBackup},ico('download',18),'Export backup'),h('button',{class:'btn o',onclick:()=>$('#importfile').click()},ico('upload',18),'Import backup')),
+    h('input',{id:'importfile',type:'file',accept:'.json,application/json',style:'display:none',onchange:e=>{const file=e.target.files[0];e.target.value='';if(file)importBackup(file);}}),
+    h('button',{class:'btn o full',onclick:()=>exportCSV('field')},ico('download',18),'Export match scouting CSV'),
+    h('button',{class:'btn o full',onclick:()=>exportCSV('pit')},ico('download',18),'Export pit scouting CSV'),
+    (()=>{const b=h('button',{class:'btn o full',onclick:()=>qrSelfTest(b)},'Test QR transfer tools');return b;})()
+  ];
+  const advanced=isAdmin()?[
+    h('label',{class:'l'},'Backend URL'),h('input',{value:settings.url,autocapitalize:'off',onchange:e=>{settings.url=e.target.value.trim();persist();sync(true);}}),
+    h('label',{class:'l'},'Team key'),h('input',{value:settings.key,autocapitalize:'off',onchange:e=>{settings.key=e.target.value.trim();persist();sync(true);}}),
+    h('button',{class:'btn o full',onclick:()=>{settings={url:DEFAULT_URL,key:DEFAULT_KEY};since=0;persist();sync(true);toast('Connection settings reset');}},'Reset connection settings')
+  ]:[];
+  return h('div',{class:'settings-page'},
+    h('h1',{},'More'),
+    h('p',{class:'meta'},'App tools and team administration'),
+    settingsCard('Administration','Manage team access and this device',adminActions),
+    settingsCard('Sync & connection','Keep this device up to date with team data',syncActions),
+    settingsCard('Offline transfer','Move scouting data when there is no internet',offlineActions),
+    settingsCard('Backups & exports','Save a copy or move records between devices',backupActions),
+    settingsCard('App updates','Current build '+APP_BUILD,[force]),
+    isAdmin()?settingsDisclosure('Advanced connection settings','Only change these if instructed',advanced):null,
+    h('button',{class:'btn d full settings-logout',onclick:logout},ico('logout',18),'Log out')
+  );
 };
 
-views.profile = () => { const page=views.more(); const heading=page.querySelector('h1'); if(heading) heading.textContent='Your profile'; page.prepend(h('button',{class:'login-back',onclick:()=>go('board')},'← Back to scouting')); return page; };
+views.profile = () => {
+  const oldPw=h('input',{type:'password',inputmode:'numeric',maxlength:4,pattern:'[0-9]{4}',placeholder:'Current PIN',autocomplete:'current-password'});
+  const newPw=h('input',{type:'password',inputmode:'numeric',maxlength:4,pattern:'[0-9]{4}',placeholder:'New PIN · 4 digits',autocomplete:'new-password'});
+  const conf=h('input',{type:'password',inputmode:'numeric',maxlength:4,pattern:'[0-9]{4}',placeholder:'Repeat new PIN',autocomplete:'new-password'});
+  const pwBtn=h('button',{class:'btn full',onclick:()=>changePassword(oldPw.value,newPw.value,conf.value,pwBtn)},ico('key',18),'Save new PIN');
+  return h('div',{class:'settings-page'},
+    h('button',{class:'login-back',onclick:()=>go('board')},'← Back to scouting'),
+    h('h1',{},'Your profile'),
+    h('p',{class:'meta'},'Manage your picture and sign-in details'),
+    settingsCard('Profile picture','This is the picture teammates see when choosing a scout',[
+      profileEditor()
+    ]),
+    settingsCard('Sign-in security','Your PIN must be four digits',[
+      oldPw,newPw,conf,pwBtn
+    ]),
+    settingsCard('Sync status','Changes saved on this device upload when a connection is available',[
+      h('div',{class:'settings-stat'},h('strong',{},String(pendingCount())),h('span',{},'changes waiting to upload')),
+      h('button',{class:'btn full',onclick:async()=>{const ok=await sync(true);toast(ok?'Everything is synced ✓':(lastError||'Could not sync'));}},ico('refresh',18),'Sync now')
+    ]),
+    settingsCard('Account','Signed in as '+me().data.name+' · '+me().data.role,[
+      h('button',{class:'btn d full',onclick:logout},ico('logout',18),'Log out')
+    ])
+  );
+};
 
 views.admin = () => {
   if (!isAdmin()) return views.board();
