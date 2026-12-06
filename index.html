@@ -950,7 +950,7 @@ function cropProfilePhoto(file) {
         const zoomer=h('input',{type:'range',min:'1',max:'3',step:'.01',value:'1','aria-label':'Zoom crop',oninput:e=>{zoom=Number(e.target.value);draw();}});
         const modal=h('div',{class:'profile-crop-overlay',role:'dialog','aria-modal':'true','aria-label':'Crop profile picture'},
           h('div',{class:'profile-crop-dialog'},h('h2',{},'Crop profile picture'),
-            h('p',{class:'meta'},'Drag the image to reposition it. Pinch or use the zoom slider to frame your photo.'),
+            h('p',{class:'meta'},'Drag the image to reposition it, then use the zoom slider to frame your photo.'),
             canvas,h('label',{class:'l'},'Zoom'),zoomer,
             h('div',{class:'row',style:'margin-top:14px'},h('button',{class:'btn o',onclick:()=>{modal.remove();resolve(null);}},'Cancel'),
               h('button',{class:'btn',onclick:()=>{draw();const out=document.createElement('canvas');out.width=240;out.height=240;out.getContext('2d').drawImage(canvas,0,0,240,240);let q=.78,data=out.toDataURL('image/jpeg',q);while(data.length>28000&&q>.48){q-=.06;data=out.toDataURL('image/jpeg',q);}if(data.length>28000){toast('Could not compress this crop enough.');return;}modal.remove();resolve(data);}},'Use photo'))));
