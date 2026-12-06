@@ -136,3 +136,12 @@ The frontend and backend must be deployed together. The frontend build label is 
 - Counter controls are larger and easier to tap, yes/no choices are grouped, and the save action stays visible near the bottom.
 - Existing match and pit record keys are preserved for compatibility with saved records and sync.
 - Updated service-worker cache and app build.
+
+
+# Crop profile photos and allow admin photo management — build 2026-12-05.2
+
+- Profile photo selection now opens a square crop editor with drag-to-reposition and zoom controls, then saves a compressed JPEG.
+- Admins can select any member of the currently selected team in More and change or remove that member's profile picture.
+- Regular users can only change or remove their own picture.
+- Backend profile action validates the signed-in session and enforces admin-only cross-user changes. Target photos remain stored on the target user's existing Users record.
+- Updated service-worker cache and app build.
