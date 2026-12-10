@@ -819,7 +819,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-05.3';
+const APP_BUILD = '2026-12-09.1';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -1368,15 +1368,16 @@ function makeAssembler() {
 async function buildRequest() {
   const reqAt = Date.now(), mid = Math.random().toString(36).slice(2, 8);
   const push = scopedRecords().filter(r => isScoutRec(r) && r.updatedAt > hubState.lastAt).map(stripRec);
-  const inv = []; for (const r of scopedRecords()) if (XTYPES.includes(r.type)) inv.push(fnv(r.id), r.updatedAt);
-  return { reqAt, mid, push, msg: { k: 'X', org:activeOrg, mid, who: me() ? me().data.name : '?', inv, push } };
+  // The previous protocol sent a hash+timestamp inventory for every saved record.
+  // That made even an empty swap generate many QR frames. A last-swap watermark
+  // is sufficient because it advances only after the phone receives the reply.
+  return { reqAt, mid, push, msg: { k: 'X', org:activeOrg, mid, who: me() ? me().data.name : '?', lastAt:hubState.lastAt||0, push } };
 }
 function buildReply(x, hubName) {
   if (String(x.org || '17190') !== activeOrg) throw new Error('Select the same team on both devices');
   const got = mergeIncoming(x.push);
-  const have = new Map(); for (let i = 0; i + 1 < (x.inv || []).length; i += 2) have.set(x.inv[i], x.inv[i + 1]);
-  const recs = [];
-  for (const r of scopedRecords()) if (XTYPES.includes(r.type)) { const t = have.get(fnv(r.id)); if (t === undefined || r.updatedAt > t) recs.push(stripRec(r)); }
+  const lastAt = Number(x.lastAt) || 0;
+  const recs = scopedRecords().filter(r => XTYPES.includes(r.type) && r.updatedAt > lastAt).map(stripRec);
   return { got, msg: { k: 'R', org:activeOrg, re: x.mid, who: hubName, recs } };
 }
 
