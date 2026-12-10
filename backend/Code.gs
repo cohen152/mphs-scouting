@@ -222,6 +222,16 @@ function authedUser_(userId, token) {
   const found=sessionForToken_(userId,token);if(!found)return null;
   found.session.lastSeen=Date.now();found.list[found.id]=found.session;saveJsonProp_(sessionsProp_(userId),found.list);return u;
 }
+function login_(body) {
+  const u=findUser_(body.loginId),pin=String(body.password||'');
+  const cache=CacheService.getScriptCache(),key='attempt_'+String(body.loginId),attempts=Number(cache.get(key)||0);
+  if(attempts>=8)return out_({ok:false,error:'Too many attempts. Try again in 5 minutes.'});
+  if(!u||owner_(u)!==String(body.org)||!/^\\d{4}$/.test(pin)||pwHash_(u.id,pin)!==currentHash_(u.id)){
+    cache.put(key,String(attempts+1),300);return out_({ok:false,error:'Incorrect PIN'});
+  }
+  cache.remove(key);
+  return out_({ok:true,version:2,user:u,token:issueSession_(u.id,body.deviceId,body.deviceName),isDefault:!storedHash_(u.id)});
+}
 function sessions_(body) {
   const actor=authedUser_(body.userId,body.token);if(!actor)return out_({ok:false,error:'Please sign in again'});
   const targetId=String(body.targetId||actor.id),target=findUser_(targetId);if(!target)return out_({ok:false,error:'No such user'});
