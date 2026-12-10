@@ -610,8 +610,18 @@ function eventTime(s) {
   if(!/(Z|[+-]\d\d:\d\d)$/.test(s)) return s.replace('T',' ').slice(0,16);
   const d=new Date(s);return isNaN(d)?'Time TBA':d.toLocaleString([], {timeZone:'America/Denver',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' MT';
 }
+let customEventsLoaded={};
+async function loadCustomEvents(org) {
+  if(customEventsLoaded[org])return;
+  customEventsLoaded[org]=true;
+  try {const j=await api({action:'eventsManage',mode:'list',org,userId:session,token:auth.token});if(j.ok){LS.set('scout.customEvents.'+org,j.events||[]);if(view.name==='events'&&activeOrg===org)render();}}
+  catch(e){customEventsLoaded[org]=false;}
+}
 views.events=()=>{
-  const code=eventChoice(), data=eventData(), list=LS.get('scout.eventList.'+activeOrg,[EVENT_DEFAULT]);
+  loadCustomEvents(activeOrg);
+  const code=eventChoice(), data=eventData(), baseList=LS.get('scout.eventList.'+activeOrg,[EVENT_DEFAULT]);
+  const custom=LS.get('scout.customEvents.'+activeOrg,[]);
+  const list=[...baseList,...custom.filter(c=>!baseList.some(b=>b.code===c.code))];
   if(!list.some(e=>e.code===code)) list.push(code===EVENT_DEFAULT.code?EVENT_DEFAULT:{code,name:code});
   const event=data?.event||list.find(e=>e.code===code)||EVENT_DEFAULT;
   const busy=[...eventBusy].some(k=>k.startsWith(activeOrg+':'));
@@ -830,7 +840,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-09.1';
+const APP_BUILD = '2026-12-09.2';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -1036,6 +1046,17 @@ views.more = () => {
     h('button',{class:'btn o full',onclick:()=>exportCSV('pit')},ico('download',18),'Export pit scouting CSV'),
     (()=>{const b=h('button',{class:'btn o full',onclick:()=>qrSelfTest(b)},'Test QR transfer tools');return b;})()
   ];
+  const evCode=h('input',{placeholder:'FIRST event code (e.g. USCOBRQ)',autocapitalize:'characters'});
+  const evName=h('input',{placeholder:'Event name'});
+  const evDate=h('input',{type:'date'});
+  const evVenue=h('input',{placeholder:'Venue (optional)'});
+  const evCity=h('input',{placeholder:'City (optional)'});
+  const eventActions=isAdmin()?[
+    h('p',{class:'meta'},'Add an event by its official FIRST event code. All devices on this team will receive the same list.'),
+    evCode,evName,evDate,evVenue,evCity,
+    h('button',{class:'btn full',onclick:async()=>{const event={code:evCode.value.trim().toUpperCase(),name:evName.value.trim(),dateStart:evDate.value,venue:evVenue.value.trim(),city:evCity.value.trim()};const j=await api({action:'eventsManage',mode:'add',org:activeOrg,userId:session,token:auth.token,event});if(!j.ok){toast(j.error||'Could not add event');return;}LS.set('scout.customEvents.'+activeOrg,j.events||[]);evCode.value='';evName.value='';evDate.value='';evVenue.value='';evCity.value='';customEventsLoaded[activeOrg]=true;toast('Event added');render();}},ico('plus',18),'Add event'),
+    ...(LS.get('scout.customEvents.'+activeOrg,[]).map(e=>h('div',{class:'row'},h('span',{},e.name+' · '+e.code),h('span',{class:'sp'}),h('button',{class:'btn d s',onclick:async()=>{if(!confirm('Remove '+e.name+' from this team event list?'))return;const j=await api({action:'eventsManage',mode:'remove',org:activeOrg,userId:session,token:auth.token,code:e.code});if(j.ok){LS.set('scout.customEvents.'+activeOrg,j.events||[]);render();}else toast(j.error||'Could not remove event');}},'Remove'))))
+  ]:[];
   const advanced=isAdmin()?[
     h('label',{class:'l'},'Backend URL'),h('input',{value:settings.url,autocapitalize:'off',onchange:e=>{settings.url=e.target.value.trim();persist();sync(true);}}),
     h('label',{class:'l'},'Team key'),h('input',{value:settings.key,autocapitalize:'off',onchange:e=>{settings.key=e.target.value.trim();persist();sync(true);}}),
@@ -1045,8 +1066,10 @@ views.more = () => {
     h('h1',{},'Settings & tools'),
     h('p',{class:'meta'},'App tools and team administration'),
     settingsCard('Administration','Manage team access and this device',adminActions),
+    settingsCard('Your devices','Manage the places your account is signed in',[h('button',{class:'btn o full',onclick:()=>go('devices')},ico('smartphone',18),'Manage signed-in devices')]),
     settingsCard('Sync & connection','Keep this device up to date with team data',syncActions),
     settingsCard('Offline transfer','Move scouting data when there is no internet',offlineActions),
+    isAdmin()?settingsCard('Event management','Add or remove events for the selected team',eventActions):null,
     settingsCard('Backups & exports','Save a copy or move records between devices',backupActions),
     settingsCard('App updates','Current build '+APP_BUILD,[force]),
     isAdmin()?settingsDisclosure('Advanced connection settings','Only change these if instructed',advanced):null,
@@ -1075,14 +1098,15 @@ views.devices = targetId => {
     h('button',{class:'btn d full',onclick:async()=>{if(!confirm('Sign out '+(own?'all your devices':(users().find(u=>u.id===target)?.data.name||'this user'))+'? This includes the current session.'))return;const j=await api({action:'sessionRevoke',userId:session,token:auth.token,targetId:target,all:true});if(!j.ok){toast(j.error||'Could not sign out devices');return;}delete sessionLists[target];if(own){logout();return;}await loadSessions(target);}},'Sign out all devices'),
     cards.length?cards:h('p',{class:'meta'},'No device sessions have been registered yet. Devices will appear after signing in with the updated app.'));
 };
-let activityRows=[];
+let activityRows=[],activityLoaded=false,activityRefreshTimer=null;
 async function refreshActivity(silent=false) {
-  try {const j=await api({action:'activity',userId:session,token:auth.token});if(!j.ok)throw new Error(j.error||'Could not load activity');activityRows=j.users||[];if(view.name==='activity')render();}
+  try {const j=await api({action:'activity',userId:session,token:auth.token});if(!j.ok)throw new Error(j.error||'Could not load activity');activityRows=j.users||[];activityLoaded=true;if(view.name==='activity')render();}
   catch(e){if(!silent)toast(e.message||'Could not load activity');}
 }
 views.activity=()=>{
-  refreshActivity(true);const rows=activityRows;
-  viewCleanup=()=>clearInterval(activityTimer);
+  if(!activityLoaded)refreshActivity(true);
+  clearInterval(activityRefreshTimer);activityRefreshTimer=setInterval(()=>{if(view.name==='activity')refreshActivity(true);},45000);
+  viewCleanup=()=>clearInterval(activityRefreshTimer);
   return h('div',{},h('button',{class:'btn o s',onclick:()=>go('more')},'← Settings'),
     h('h1',{},'Who is online'),h('p',{class:'meta'},'Devices active in the last three minutes. Online means a recent heartbeat.'),
     h('button',{class:'btn o full',onclick:()=>refreshActivity()},ico('refresh',16),'Refresh now'),
@@ -1091,16 +1115,16 @@ views.activity=()=>{
       h('button',{class:'btn o s',onclick:()=>go('devices',x.userId)},'Manage devices'))):h('p',{class:'meta'},'No recent device activity. Users will appear after signing in with the updated app.'));
 };
 let activityTimer=setInterval(()=>{if(session&&!kioskMode&&navigator.onLine)api({action:'ping',userId:session,token:auth.token}).catch(()=>{});},45000);
-const kioskRows=[];
-async function loadKiosks(silent=false){try{const j=await api({action:'kioskList',userId:session,token:auth.token});if(!j.ok)throw new Error(j.error||'Could not load kiosks');kioskRows.splice(0,kioskRows.length,...(j.devices||[]));if(view.name==='kiosks')render();}catch(e){if(!silent)toast(e.message||'Could not load kiosk devices');}}
+const kioskRows=[];let kiosksLoaded=false;
+async function loadKiosks(silent=false){try{const j=await api({action:'kioskList',userId:session,token:auth.token});if(!j.ok)throw new Error(j.error||'Could not load kiosks');kioskRows.splice(0,kioskRows.length,...(j.devices||[]));kiosksLoaded=true;if(view.name==='kiosks')render();}catch(e){if(!silent)toast(e.message||'Could not load kiosk devices');}}
 views.kiosks=()=>{
-  loadKiosks(true);
+  if(!kiosksLoaded)loadKiosks(true);
   return h('div',{},h('button',{class:'btn o s',onclick:()=>go('more')},'← Settings'),h('h1',{},'Kiosk devices'),
     h('p',{class:'meta'},'Only authorized devices can open the shared kiosk station. Revoking access does not delete scouting data.'),
-    h('button',{class:'btn o full',onclick:()=>loadKiosks()},ico('refresh',16),'Refresh list'),
-    h('button',{class:'btn d full',onclick:async()=>{if(!confirm('Revoke kiosk access on every authorized device?'))return;const j=await api({action:'kioskRevoke',userId:session,token:auth.token,all:true});if(j.ok){LS.set('scout.kioskToken','');kioskRows.splice(0);render();toast('All kiosk authorizations cleared');}else toast(j.error||'Could not revoke kiosk access');}},'Clear all kiosk authorizations'),
+    h('button',{class:'btn o full',onclick:()=>{kiosksLoaded=false;loadKiosks();}},ico('refresh',16),'Refresh list'),
+    h('button',{class:'btn d full',onclick:async()=>{if(!confirm('Revoke kiosk access on every authorized device?'))return;const j=await api({action:'kioskRevoke',userId:session,token:auth.token,all:true});if(j.ok){LS.set('scout.kioskToken','');kioskRows.splice(0);kiosksLoaded=true;render();toast('All kiosk authorizations cleared');}else toast(j.error||'Could not revoke kiosk access');}},'Clear all kiosk authorizations'),
     kioskRows.length?kioskRows.map(x=>h('div',{class:'card'},h('strong',{},x.deviceName),h('p',{class:'meta'},'Last active '+fmtTime(x.lastSeen)+' · Authorized '+fmtTime(x.createdAt)),
-      h('button',{class:'btn d s',onclick:async()=>{if(!confirm('Revoke '+x.deviceName+'?'))return;const j=await api({action:'kioskRevoke',userId:session,token:auth.token,deviceId:x.deviceId});if(j.ok){if(x.deviceId===DEVICE_ID)LS.set('scout.kioskToken','');await loadKiosks();}else toast(j.error||'Could not revoke kiosk');}},'Revoke device'))):h('p',{class:'meta'},'No kiosk devices are authorized.'));
+      h('button',{class:'btn d s',onclick:async()=>{if(!confirm('Revoke '+x.deviceName+'?'))return;const j=await api({action:'kioskRevoke',userId:session,token:auth.token,deviceId:x.deviceId});if(j.ok){if(x.deviceId===DEVICE_ID)LS.set('scout.kioskToken','');kiosksLoaded=false;await loadKiosks();}else toast(j.error||'Could not revoke kiosk');}},'Revoke device'))):h('p',{class:'meta'},'No kiosk devices are authorized.'));
 };
 views.profile = () => {
   const oldPw=h('input',{type:'password',inputmode:'numeric',maxlength:4,pattern:'[0-9]{4}',placeholder:'Current PIN',autocomplete:'current-password'});
