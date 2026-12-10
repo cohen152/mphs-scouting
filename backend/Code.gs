@@ -97,6 +97,19 @@ function kioskSync_(body, now) {
   const list=kioskRegistry_(), token=String(body.kioskToken||''), entry=Object.keys(list).map(id=>list[id]).find(x=>x&&x.token===token);
   if(!entry)return out_({ok:false,auth:false,error:'This kiosk is not authorized. Ask an admin to authorize this device again.'});
   entry.lastSeen=now;saveKioskRegistry_(list);
+  const org=String(body.org||'');if(ORGS.indexOf(org)<0)return out_({ok:false,error:'Choose a valid team'});
+  const existing={};['field','pit'].forEach(type=>readType_(type,0).forEach(r=>existing[r.id]=r));
+  const accepted={field:[],pit:[]},rejected=[];
+  (body.records||[]).forEach(r=>{
+    const old=r&&existing[r.id];let ok=r&&typeof r.id==='string'&&(r.type==='field'||r.type==='pit')&&r.data&&typeof r.data==='object'&&Number.isFinite(r.updatedAt)&&owner_(r)===org;
+    ok=ok&&(!old||(old.type===r.type&&owner_(old)===org));if(!ok){if(r&&r.id)rejected.push(r.id);return;}
+    if(old&&old.updatedAt>r.updatedAt)return;
+    const clean={id:r.id,type:r.type,org:org,data:r.data,updatedAt:r.updatedAt,deleted:!!r.deleted};existing[r.id]=clean;accepted[r.type].push(clean);
+  });
+  ['field','pit'].forEach(type=>{if(accepted[type].length)upsertMany_(type,accepted[type],now);});
+  const since=Number(body.since)||0,records=readType_('field',since).concat(readType_('pit',since)).filter(r=>owner_(r)===org);
+  return out_({ok:true,auth:true,version:2,now:now,records:records,rejected:rejected,reason:rejected.length?'Only scouting records for the selected team are allowed':''});
+}
 
 function directory_(body) {
   if (ORGS.indexOf(String(body.org)) < 0) return out_({ok:false,error:'Choose a team'});
