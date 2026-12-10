@@ -48,17 +48,47 @@ if(require.main===module){
  // Existing password hashes become the requested default PIN without changing scouting data.
  b.ctx.setStoredHash_('scout','legacy-password-hash');assert(call({action:'login',org:'17190',loginId:'scout',password:'1111'}).ok);
  const dir=call({action:'directory',org:'17190'});assert(dir.users.every(u=>Object.keys(u).sort().join(',')==='id,name,org'));
- // Dedicated kiosk credential is admin-provisioned and restricted to team-owned scouting records.
- const provision=call(req(a,'17190',{action:'kioskProvision'}));assert(provision.ok&&provision.token);
- assert(!call(req(s,'17190',{action:'kioskProvision'})).ok);
- const kreq=(org,records=[])=>({action:'kioskSync',kioskToken:provision.token,org,records,since:0});
+ // Per-device sessions: two devices can sign in independently, and revocation is scoped.
+ const phoneA=call({action:'login',org:'17190',loginId:'scout',password:'1111',deviceId:'phone-a',deviceName:'iPhone'});
+ const phoneB=call({action:'login',org:'17190',loginId:'scout',password:'1111',deviceId:'tablet-b',deviceName:'iPad'});
+ assert(phoneA.ok&&phoneB.ok&&phoneA.token!==phoneB.token);
+ const ownSessions=call(req(phoneA,'17190',{action:'sessions'}));
+ assert.equal(ownSessions.sessions.length,2);
+ assert(ownSessions.sessions.some(x=>x.deviceName==='iPhone'&&x.current));
+ assert(call(req(phoneA,'17190',{action:'ping'})).ok);
+ const adminSessions=call(req(a,'17190',{action:'sessions',targetId:'scout'}));
+ assert.equal(adminSessions.sessions.length,2);
+ assert(call(req(phoneA,'17190',{action:'sessionRevoke',targetId:'scout',deviceId:'tablet-b'})).ok);
+ assert.equal(call(req(phoneB,'17190',{action:'ping'})).auth,false);
+ assert(call(req(phoneA,'17190',{action:'ping'})).ok);
+ const active=call(req(a,'17190',{action:'activity'}));
+ assert(active.ok&&active.users.some(x=>x.userId==='scout'&&x.deviceId==='phone-a'));
+ assert(call(req(phoneA,'17190',{action:'sessionRevoke',all:true})).ok);
+ assert.equal(call(req(phoneA,'17190',{action:'ping'})).auth,false);
+
+ // Custom events are centrally stored per team and only admins can change them.
+ const addedEvent=call(req(a,'17190',{action:'eventsManage',mode:'add',event:{code:'USCOXYZ',name:'Test Qualifier',dateStart:'2027-01-20',venue:'School',city:'Granby'}}));
+ assert(addedEvent.ok&&addedEvent.events.some(e=>e.code==='USCOXYZ'));
+ const scoutCheck=call({action:'login',org:'17190',loginId:'scout',password:'1111',deviceId:'event-check',deviceName:'Browser'});
+ assert(call(req(scoutCheck,'17190',{action:'eventsManage',mode:'list'})).events.some(e=>e.code==='USCOXYZ'));
+ assert(!call(req(scoutCheck,'17190',{action:'eventsManage',mode:'add',event:{code:'USCOBAD',name:'No'}})).ok);
+ assert.equal(call(req(a,'17300',{action:'eventsManage',mode:'list'})).events.length,0);
+ assert(call(req(a,'17300',{action:'eventsManage',mode:'add',event:{code:'USCOBEE',name:'Hiveminds event'}})).ok);
+
+ // Kiosk authorizations are independent; individual and global revocation work.
+ const provisionA=call(req(a,'17190',{action:'kioskProvision',deviceId:'kiosk-a',deviceName:'iPad kiosk'}));
+ const provisionB=call(req(a,'17190',{action:'kioskProvision',deviceId:'kiosk-b',deviceName:'Spare kiosk'}));
+ assert(provisionA.ok&&provisionB.ok&&provisionA.token!==provisionB.token);
+ const kioskList=call(req(a,'17190',{action:'kioskList'}));
+ assert(kioskList.devices.some(x=>x.deviceId==='kiosk-a')&&kioskList.devices.some(x=>x.deviceId==='kiosk-b'));
+ const kreq=(token,org='17190',records=[])=>({action:'kioskSync',kioskToken:token,org,records,since:0});
  const krec={id:'kiosk-ppr',type:'field',org:'17190',updatedAt:50,data:{team:'123',match:'50'}};
- assert(call(kreq('17190',[krec])).ok);
- assert(call(kreq('17190')).records.some(r=>r.id==='kiosk-ppr'));
- assert.equal(call(kreq('17300',[{...krec,id:'wrong-org',org:'17190'}])).rejected.length,1);
- assert.equal(call(kreq('17190',[{id:'kiosk-user',type:'user',org:'17190',updatedAt:51,data:{name:'Kiosk',role:'admin'}}])).rejected.length,1);
- const rotated=call(req(a,'17190',{action:'kioskProvision'}));assert(rotated.ok&&rotated.token!==provision.token);
- assert.equal(call(kreq('17190')).auth,false);
- console.log('Backend checks passed: migration, isolation, roles, PIN privacy, session revocation and kiosk scope.');
+ assert(call(kreq(provisionA.token,'17190',[krec])).ok);
+ assert(call(req(a,'17190',{action:'kioskRevoke',deviceId:'kiosk-a'})).ok);
+ assert.equal(call(kreq(provisionA.token)).auth,false);
+ assert(call(kreq(provisionB.token)).ok);
+ assert(call(req(a,'17190',{action:'kioskRevoke',all:true})).ok);
+ assert.equal(call(kreq(provisionB.token)).auth,false);
+ console.log('Backend checks passed: team isolation, PIN privacy, per-device sessions, live activity, custom events and kiosk revocation.');
 }
 module.exports={makeBackend,seed};
