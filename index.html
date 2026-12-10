@@ -300,6 +300,17 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast('Could not save on this device'); } }
 };
+const DEVICE_ID = LS.get('scout.deviceId', uid());
+LS.set('scout.deviceId', DEVICE_ID);
+function deviceLabel() {
+  const ua=navigator.userAgent||'';
+  if(/iPhone/i.test(ua))return 'iPhone';
+  if(/iPad/i.test(ua))return 'iPad';
+  if(/Android/i.test(ua))return 'Android device';
+  if(/Macintosh|Mac OS/i.test(ua))return 'Mac';
+  if(/Windows/i.test(ua))return 'Windows PC';
+  return 'Web browser';
+}
 let toastTimer;
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -999,9 +1010,11 @@ views.more = () => {
   const force = h('button', {class:'btn full',onclick:()=>forceAppUpdate(force)},ico('refresh',18),'Check for app updates');
   const adminActions=isAdmin()?[
     h('button',{class:'btn full',onclick:()=>go('admin')},ico('shield',18),'Manage users & teams'),
+    h('button',{class:'btn o full',onclick:()=>go('activity')},ico('activity',18),'Who is online'),
+    h('button',{class:'btn o full',onclick:()=>go('kiosks')},ico('monitor',18),'Manage kiosk devices'),
     h('button',{class:'btn o full',onclick:async ev=>{
       const btn=ev.currentTarget;btn.disabled=true;
-      try{const j=await api({action:'kioskProvision',userId:session,token:auth.token});if(!j.ok||!j.token)throw new Error(j.error||'Kiosk authorization failed');LS.set('scout.kioskToken',j.token);LS.set('scout.kioskOrg',activeOrg);toast('This device is authorized as a kiosk. Log out, then choose Kiosk.');}
+      try{const j=await api({action:'kioskProvision',userId:session,token:auth.token,deviceId:DEVICE_ID,deviceName:deviceLabel()});if(!j.ok||!j.token)throw new Error(j.error||'Kiosk authorization failed');LS.set('scout.kioskToken',j.token);LS.set('scout.kioskOrg',activeOrg);toast('This device is authorized as a kiosk. Log out, then choose Kiosk.');}
       catch(e){toast(e.message||String(e));}finally{btn.disabled=false;}
     }},ico('shield',18),'Set up this device as a kiosk'),
     layoutTools()
@@ -1041,6 +1054,54 @@ views.more = () => {
   );
 };
 
+const sessionLists={};
+async function loadSessions(targetId) {
+  const id=targetId||session, version=scopeVersion;
+  try { const j=await api({action:'sessions',userId:session,token:auth.token,targetId:id}); if(version!==scopeVersion)return;
+    if(!j.ok)throw new Error(j.error||'Could not load devices');sessionLists[id]=j.sessions||[];render();
+  } catch(e){toast(e.message||'Could not load devices');}
+}
+views.devices = targetId => {
+  const target=targetId||session, own=target===session, cached=sessionLists[target]||[];
+  if(!sessionLists[target])loadSessions(target);
+  const cards=cached.map(x=>h('div',{class:'card'},
+    h('div',{class:'row'},h('strong',{},x.deviceName||'Unknown device'),h('span',{class:'sp'}),x.current?h('span',{class:'badge'},'This device'):null),
+    h('p',{class:'meta'},'Last active '+fmtTime(x.lastSeen)+' · Added '+fmtTime(x.createdAt)),
+    h('button',{class:'btn d s',onclick:async()=>{if(!confirm('Sign out '+(x.deviceName||'this device')+'?'))return;const j=await api({action:'sessionRevoke',userId:session,token:auth.token,targetId:target,deviceId:x.deviceId});if(!j.ok){toast(j.error||'Could not sign out');return;}if(own&&x.current){logout();return;}await loadSessions(target);}},'Sign out device')));
+  return h('div',{},h('button',{class:'btn o s',onclick:()=>go(isAdmin()?'admin':'profile')},'← Back'),
+    h('h1',{},own?'Your devices':(users().find(u=>u.id===target)?.data.name||'User')+' devices'),
+    h('p',{class:'meta'},'Each sign-in appears here. You can end one session without affecting the others.'),
+    h('button',{class:'btn o full',onclick:()=>loadSessions(target)},ico('refresh',16),'Refresh device list'),
+    h('button',{class:'btn d full',onclick:async()=>{if(!confirm('Sign out '+(own?'all your devices':(users().find(u=>u.id===target)?.data.name||'this user'))+'? This includes the current session.'))return;const j=await api({action:'sessionRevoke',userId:session,token:auth.token,targetId:target,all:true});if(!j.ok){toast(j.error||'Could not sign out devices');return;}delete sessionLists[target];if(own){logout();return;}await loadSessions(target);}},'Sign out all devices'),
+    cards.length?cards:h('p',{class:'meta'},'No device sessions have been registered yet. Devices will appear after signing in with the updated app.'));
+};
+let activityRows=[];
+async function refreshActivity(silent=false) {
+  try {const j=await api({action:'activity',userId:session,token:auth.token});if(!j.ok)throw new Error(j.error||'Could not load activity');activityRows=j.users||[];if(view.name==='activity')render();}
+  catch(e){if(!silent)toast(e.message||'Could not load activity');}
+}
+views.activity=()=>{
+  refreshActivity(true);const rows=activityRows;
+  viewCleanup=()=>clearInterval(activityTimer);
+  return h('div',{},h('button',{class:'btn o s',onclick:()=>go('more')},'← Settings'),
+    h('h1',{},'Who is online'),h('p',{class:'meta'},'Devices active in the last three minutes. Online means a recent heartbeat.'),
+    h('button',{class:'btn o full',onclick:()=>refreshActivity()},ico('refresh',16),'Refresh now'),
+    rows.length?rows.map(x=>h('div',{class:'card'},h('div',{class:'row'},h('strong',{},x.userName),h('span',{class:'sp'}),h('span',{class:'badge'},x.online?'Online':'Recently active')),
+      h('p',{class:'meta'},'#'+x.org+' · '+x.deviceName+' · '+fmtTime(x.lastSeen)),
+      h('button',{class:'btn o s',onclick:()=>go('devices',x.userId)},'Manage devices'))):h('p',{class:'meta'},'No recent device activity. Users will appear after signing in with the updated app.'));
+};
+let activityTimer=setInterval(()=>{if(session&&!kioskMode&&navigator.onLine)api({action:'ping',userId:session,token:auth.token}).catch(()=>{});},45000);
+const kioskRows=[];
+async function loadKiosks(silent=false){try{const j=await api({action:'kioskList',userId:session,token:auth.token});if(!j.ok)throw new Error(j.error||'Could not load kiosks');kioskRows.splice(0,kioskRows.length,...(j.devices||[]));if(view.name==='kiosks')render();}catch(e){if(!silent)toast(e.message||'Could not load kiosk devices');}}
+views.kiosks=()=>{
+  loadKiosks(true);
+  return h('div',{},h('button',{class:'btn o s',onclick:()=>go('more')},'← Settings'),h('h1',{},'Kiosk devices'),
+    h('p',{class:'meta'},'Only authorized devices can open the shared kiosk station. Revoking access does not delete scouting data.'),
+    h('button',{class:'btn o full',onclick:()=>loadKiosks()},ico('refresh',16),'Refresh list'),
+    h('button',{class:'btn d full',onclick:async()=>{if(!confirm('Revoke kiosk access on every authorized device?'))return;const j=await api({action:'kioskRevoke',userId:session,token:auth.token,all:true});if(j.ok){LS.set('scout.kioskToken','');kioskRows.splice(0);render();toast('All kiosk authorizations cleared');}else toast(j.error||'Could not revoke kiosk access');}},'Clear all kiosk authorizations'),
+    kioskRows.length?kioskRows.map(x=>h('div',{class:'card'},h('strong',{},x.deviceName),h('p',{class:'meta'},'Last active '+fmtTime(x.lastSeen)+' · Authorized '+fmtTime(x.createdAt)),
+      h('button',{class:'btn d s',onclick:async()=>{if(!confirm('Revoke '+x.deviceName+'?'))return;const j=await api({action:'kioskRevoke',userId:session,token:auth.token,deviceId:x.deviceId});if(j.ok){if(x.deviceId===DEVICE_ID)LS.set('scout.kioskToken','');await loadKiosks();}else toast(j.error||'Could not revoke kiosk');}},'Revoke device'))):h('p',{class:'meta'},'No kiosk devices are authorized.'));
+};
 views.profile = () => {
   const oldPw=h('input',{type:'password',inputmode:'numeric',maxlength:4,pattern:'[0-9]{4}',placeholder:'Current PIN',autocomplete:'current-password'});
   const newPw=h('input',{type:'password',inputmode:'numeric',maxlength:4,pattern:'[0-9]{4}',placeholder:'New PIN · 4 digits',autocomplete:'new-password'});
@@ -1053,6 +1114,7 @@ views.profile = () => {
     settingsCard('Profile picture','This is the picture teammates see when choosing a scout',[
       profileEditor()
     ]),
+    settingsCard('Devices','See where your account is signed in',[h('button',{class:'btn o full',onclick:()=>go('devices')},ico('smartphone',18),'Manage signed-in devices')]),
     settingsCard('Sign-in security','Your PIN must be four digits',[
       oldPw,newPw,conf,pwBtn
     ]),
@@ -1090,6 +1152,7 @@ views.admin = () => {
         keep(() => upsertRec('user', { ...u.data, role: e.target.value }, u.id))();
       } }, ['scout', 'hub', 'admin'].map(r => h('option', { value: r, selected: u.data.role === r }, r)))),
     h('div', { class: 'row', style: 'margin-top:8px' },
+      h('button',{class:'btn o s',onclick:()=>go('devices',u.id)},ico('smartphone',16),'Devices'),
       u.id !== session ? h('button', { class: 'btn o s', onclick: () => resetPassword(u) }, ico('key', 16), 'Reset PIN') : null,
       h('span', { class: 'sp' }),
       h('button', { class: 'btn d s', onclick: () => {
@@ -1138,7 +1201,7 @@ async function api(payload) {
   try { j = JSON.parse(txt); } catch { throw new Error('Server sent a web page, not data: ' + txt.slice(0, 60).replace(/\s+/g, ' ')); }
   return j;
 }
-function logout() { scopeVersion++; kioskMode = false; session = null; auth = {}; loginTeam = null; loginUser = null; sheetOpen = false; view = {name:'board',arg:null}; persist(); render(); }
+async function logout() { const oldSession=session, oldToken=auth.token, wasKiosk=kioskMode; if(oldSession&&oldToken&&!wasKiosk&&navigator.onLine){try{await api({action:'sessionRevoke',userId:oldSession,token:oldToken,deviceId:DEVICE_ID});}catch(e){}} scopeVersion++; kioskMode=false; session=null; auth={}; loginTeam=null; loginUser=null; sheetOpen=false; view={name:'board',arg:null}; persist(); render(); }
 
 async function signIn(name, pw, msgEl, btn) {
   name = name.trim();
@@ -1146,7 +1209,7 @@ async function signIn(name, pw, msgEl, btn) {
   btn.disabled = true; msgEl.textContent = 'Signing in…';
   const key = activeOrg + ':' + loginUser.id, creds = LS.get('scout.pinCred', {}); const version = scopeVersion;
   try {
-    const j = await api({ action: 'login', loginId:loginUser.id, name, password: pw });
+    const j = await api({ action: 'login', loginId:loginUser.id, name, password: pw, deviceId:DEVICE_ID, deviceName:deviceLabel() });
     if (version !== scopeVersion) return;
     if (!j.ok) { msgEl.textContent = j.error || 'The server rejected sign-in without a reason.'; btn.disabled = false; return; }
     if (j.version !== 2) { msgEl.textContent = 'Your PIN was accepted, but the backend is an incompatible version. Deploy the latest Code.gs as a New version in Apps Script, then reset this app to its built-in connection settings.'; btn.disabled = false; return; }
@@ -1180,7 +1243,7 @@ async function changePassword(oldPw, newPw, conf, btn) {
   if (newPw !== conf) { toast('New PINs do not match'); return; }
   btn.disabled = true;
   try {
-    const j = await api({ action: 'setpw', userId: session, token: auth.token, oldPw, newPw });
+    const j = await api({ action: 'setpw', userId: session, token: auth.token, oldPw, newPw, deviceId:DEVICE_ID, deviceName:deviceLabel() });
     if (version !== scopeVersion) return;
     if (!j.ok) { toast(j.error || 'Could not change PIN'); if (j.error === 'Please sign in again') logout(); btn.disabled = false; return; }
     auth = { token: j.token, isDefault: newPw === '1111' }; persist();
