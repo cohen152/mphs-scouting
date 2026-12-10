@@ -1,3 +1,35 @@
+# MPHS Scout device, event and kiosk administration — build 2026-12-09.2
+
+This release requires the matching Apps Script backend in `backend/Code.gs`. The frontend alone is not sufficient.
+
+## What's new
+
+- Each new sign-in creates a separate device session, labeled by device type. Users can review their signed-in devices, sign out one device, or sign out all devices.
+- Admins can open a user's device list from Manage users & teams and revoke one or all of that user's sessions.
+- Signed-in devices send a heartbeat approximately every 45 seconds. Admins can view recent activity; online status means a heartbeat in the last 90 seconds.
+- Admins can add and remove custom FIRST event codes in Settings. The custom event list is stored centrally per team and appears in the Events selector on other devices.
+- Kiosk authorizations are now per device. Admins can list authorized kiosks, revoke one, or clear all authorizations. Existing single-kiosk authorization is migrated into the new registry the first time it is read.
+- Existing PINs, accounts, team ownership, and scouting records are preserved. Changing or resetting a PIN revokes the user's registered sessions.
+
+## Rollout order
+
+1. Sync all devices and export backups for any pending offline scouting entries. Make a copy of the Google Sheet and preserve the current Apps Script source as a rollback copy.
+2. In the Apps Script project attached to the existing scouting spreadsheet, replace the entire `Code.gs` with `backend/Code.gs` from this release. Do not replace `Events.gs` unless it has changed separately.
+3. Save, then Deploy → Manage deployments → edit the existing web app deployment → New version → Deploy. Keep the existing deployment URL.
+4. Wait for GitHub Pages to publish the matching `index.html` and `sw.js`. Reopen the app online and use Settings → Check for app updates on each device.
+5. Sign in on each device once while online. This registers that device for the session list and live activity view. Older sessions created before this update may not appear until that device signs in again.
+6. Test: sign in on two devices as the same user, verify both appear under Your devices, sign out one device, and confirm the other remains signed in. Then test Sign out all devices.
+7. As an admin, test adding an event, selecting it from Events on another device, revoking one kiosk, and clearing kiosk authorizations.
+
+## Notes and limitations
+
+- Live activity is based on app heartbeats, not a browser-wide presence detector. Devices that close the app or lose connectivity may remain listed as recently active for up to three minutes.
+- A custom event must use its official FIRST event code to load official match data. Adding it to Settings does not create an event in FIRST.
+- Revoking kiosk authorization blocks the next kiosk sync. A kiosk currently offline may not learn that it was revoked until it reconnects.
+- The simulated backend tests do not replace testing against the live Apps Script deployment and real devices.
+
+---
+
 # Two-team login and PIN update
 
 This branch requires its matching Apps Script backend. It is not a frontend-only update.
