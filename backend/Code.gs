@@ -91,7 +91,7 @@ function kioskRevoke_(body) {
   const list=kioskRegistry_();
   if(body.all===true){saveKioskRegistry_({});PropertiesService.getScriptProperties().deleteProperty('kioskDeviceToken');return out_({ok:true,revoked:'all'});}
   const id=String(body.deviceId||'');if(!list[id])return out_({ok:false,error:'Kiosk device not found'});
-  delete list[id];saveKioskRegistry_(list);return out_({ok:true,revoked:id});
+  delete list[id];saveKioskRegistry_(list);PropertiesService.getScriptProperties().deleteProperty('kioskDeviceToken');return out_({ok:true,revoked:id});
 }
 function kioskSync_(body, now) {
   const list=kioskRegistry_(), token=String(body.kioskToken||''), entry=Object.keys(list).map(id=>list[id]).find(x=>x&&x.token===token);
@@ -217,7 +217,8 @@ function findUser_(id) {
 }
 function authedUser_(userId, token) {
   if(!userId||!token)return null;const u=findUser_(userId);if(!u)return null;
-  if(token===tokenFor_(userId))return u; // legacy client compatibility
+  const legacy=PropertiesService.getScriptProperties().getProperty('session2_'+userId);
+  if(legacy&&token===legacy)return u; // legacy client compatibility
   const found=sessionForToken_(userId,token);if(!found)return null;
   found.session.lastSeen=Date.now();found.list[found.id]=found.session;saveJsonProp_(sessionsProp_(userId),found.list);return u;
 }
