@@ -10,7 +10,9 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  assert(html.includes('Backups & exports'));
  assert(html.includes('profile-crop-canvas'));
  assert(html.includes('targetId:targetId||session'));
- assert(html.includes("const APP_BUILD = '2026-12-05.3'"));
+ assert(html.includes("const APP_BUILD = '2026-12-09.1'"));
+ assert(html.includes('lastAt:hubState.lastAt||0'));
+ assert(!html.includes('const inv = []; for (const r of scopedRecords()) if (XTYPES.includes(r.type))'));
  assert(html.includes("cache:'no-store'"));
  assert(html.includes('rosterRefreshLoop'));
  assert(html.includes('fieldMapEditor'));
