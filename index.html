@@ -614,7 +614,7 @@ let customEventsLoaded={};
 async function loadCustomEvents(org) {
   if(customEventsLoaded[org])return;
   customEventsLoaded[org]=true;
-  try {const j=await api({action:'eventsManage',mode:'list',org,userId:session,token:auth.token});if(j.ok){LS.set('scout.customEvents.'+org,j.events||[]);if(view.name==='events'&&activeOrg===org)render();}}
+  try {const j=await api({action:'eventsManage',mode:'list',org,userId:session,token:auth.token});if(j.ok){LS.set('scout.customEvents.'+org,j.events||[]);if((view.name==='events'||view.name==='more')&&activeOrg===org)render();}}
   catch(e){customEventsLoaded[org]=false;}
 }
 views.events=()=>{
