@@ -1,4 +1,4 @@
-const CACHE = 'scout-v19-compact-qr-transfer';
+const CACHE = 'scout-v20-device-event-admin';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'logo-white.png', 'login-background.jpeg'];
 
 self.addEventListener('message', e => {
