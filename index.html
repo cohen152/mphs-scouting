@@ -1013,6 +1013,7 @@ function settingsDisclosure(title,description,children){
   return h('details',{class:'settings-disclosure'},h('summary',{},h('span',{},title),h('span',{class:'meta'},description||'Tap to expand')),h('div',{class:'settings-disclosure-body'},...children));
 }
 views.more = () => {
+  if(isAdmin())loadCustomEvents(activeOrg);
   const oldPw = h('input', { type: 'password', inputmode:'numeric', maxlength:4, pattern:'[0-9]{4}', placeholder: 'Current PIN', autocomplete: 'current-password' });
   const newPw = h('input', { type: 'password', inputmode:'numeric', maxlength:4, pattern:'[0-9]{4}', placeholder: 'New PIN (4 digits)', autocomplete: 'new-password' });
   const conf = h('input', { type: 'password', inputmode:'numeric', maxlength:4, pattern:'[0-9]{4}', placeholder: 'Repeat new PIN', autocomplete: 'new-password' });
@@ -1105,6 +1106,7 @@ async function refreshActivity(silent=false) {
 }
 views.activity=()=>{
   if(!activityLoaded)refreshActivity(true);
+  const rows=activityRows;
   clearInterval(activityRefreshTimer);activityRefreshTimer=setInterval(()=>{if(view.name==='activity')refreshActivity(true);},45000);
   viewCleanup=()=>clearInterval(activityRefreshTimer);
   return h('div',{},h('button',{class:'btn o s',onclick:()=>go('more')},'← Settings'),
