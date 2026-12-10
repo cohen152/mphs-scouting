@@ -31,7 +31,14 @@ function doPost(e) {
     if (body.action === 'profile') return updateProfile_(body, now);
     if (body.action === 'login') return login_(body);
     if (body.action === 'kioskProvision') return kioskProvision_(body);
+    if (body.action === 'kioskList') return kioskList_(body);
+    if (body.action === 'kioskRevoke') return kioskRevoke_(body);
     if (body.action === 'kioskSync') return kioskSync_(body, now);
+    if (body.action === 'sessions') return sessions_(body);
+    if (body.action === 'sessionRevoke') return sessionRevoke_(body);
+    if (body.action === 'ping') return ping_(body, now);
+    if (body.action === 'activity') return activity_(body, now);
+    if (body.action === 'eventsManage') return eventsManage_(body);
     if (body.action === 'setpw') return setPassword_(body);
     if (body.action === 'resetpw') return resetPassword_(body);
     return sync_(body, now);
@@ -48,39 +55,48 @@ const owner_ = r => String(r.org || '17190');
 function scope_(actor, org) {
   return ORGS.indexOf(String(org)) >= 0 && (actor.data.role === 'admin' || owner_(actor) === String(org));
 }
+function jsonProp_(key, fallback) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(key) || ''); } catch (e) { return fallback; } }
+function saveJsonProp_(key, value) { PropertiesService.getScriptProperties().setProperty(key, JSON.stringify(value)); }
+function sessionsProp_(userId) { return 'sessions3_' + String(userId); }
+function readSessions_(userId) { const x=jsonProp_(sessionsProp_(userId),{}); return x && typeof x==='object' ? x : {}; }
+function issueSession_(userId, deviceId, deviceName) {
+  const id=String(deviceId||Utilities.getUuid()).slice(0,100), list=readSessions_(userId), now=Date.now(), token=Utilities.getUuid()+Utilities.getUuid();
+  list[id]={deviceId:id,deviceName:String(deviceName||'Unknown device').slice(0,80),token:token,createdAt:list[id]?.createdAt||now,lastSeen:now};
+  saveJsonProp_(sessionsProp_(userId),list); return token;
+}
+function sessionForToken_(userId, token) {
+  const list=readSessions_(userId);
+  for(const id in list)if(list[id]&&list[id].token===token)return{id:id,session:list[id],list:list};
+  return null;
+}
+function kioskRegistry_() {
+  const p=PropertiesService.getScriptProperties(), saved=p.getProperty('kioskDeviceToken'), list=jsonProp_('kioskDevices3',{});
+  if(saved&&!Object.keys(list).length)list.legacy={deviceId:'legacy',deviceName:'Previously authorized kiosk',token:saved,createdAt:Date.now(),lastSeen:Date.now()};
+  return list;
+}
+function saveKioskRegistry_(list){saveJsonProp_('kioskDevices3',list);}
 function kioskProvision_(body) {
-  const admin = authedUser_(body.userId, body.token);
-  if (!admin || admin.data.role !== 'admin') return out_({ok:false,error:'Admins only'});
-  const token = Utilities.getUuid() + Utilities.getUuid();
-  PropertiesService.getScriptProperties().setProperty('kioskDeviceToken', token);
-  return out_({ok:true, token:token});
+  const admin=authedUser_(body.userId,body.token);if(!admin||admin.data.role!=='admin')return out_({ok:false,error:'Admins only'});
+  const id=String(body.deviceId||Utilities.getUuid()).slice(0,100),list=kioskRegistry_(),token=Utilities.getUuid()+Utilities.getUuid(),now=Date.now();
+  list[id]={deviceId:id,deviceName:String(body.deviceName||'Kiosk device').slice(0,80),token:token,createdAt:list[id]?.createdAt||now,lastSeen:now};
+  saveKioskRegistry_(list);PropertiesService.getScriptProperties().deleteProperty('kioskDeviceToken');
+  return out_({ok:true,token:token,deviceId:id});
 }
-
+function kioskList_(body) {
+  const admin=authedUser_(body.userId,body.token);if(!admin||admin.data.role!=='admin')return out_({ok:false,error:'Admins only'});
+  const list=kioskRegistry_();return out_({ok:true,devices:Object.keys(list).map(id=>({deviceId:id,deviceName:list[id].deviceName,createdAt:list[id].createdAt,lastSeen:list[id].lastSeen}))});
+}
+function kioskRevoke_(body) {
+  const admin=authedUser_(body.userId,body.token);if(!admin||admin.data.role!=='admin')return out_({ok:false,error:'Admins only'});
+  const list=kioskRegistry_();
+  if(body.all===true){saveKioskRegistry_({});PropertiesService.getScriptProperties().deleteProperty('kioskDeviceToken');return out_({ok:true,revoked:'all'});}
+  const id=String(body.deviceId||'');if(!list[id])return out_({ok:false,error:'Kiosk device not found'});
+  delete list[id];saveKioskRegistry_(list);return out_({ok:true,revoked:id});
+}
 function kioskSync_(body, now) {
-  const saved = PropertiesService.getScriptProperties().getProperty('kioskDeviceToken');
-  if (!saved || typeof body.kioskToken !== 'string' || body.kioskToken !== saved)
-    return out_({ok:false,auth:false,error:'This kiosk is not authorized. Ask an admin to authorize this device.'});
-  const org = String(body.org || '');
-  if (ORGS.indexOf(org) < 0) return out_({ok:false,error:'Choose a valid team'});
-  const existing = {};
-  ['field','pit'].forEach(function (type) { readType_(type,0).forEach(function (r) { existing[r.id] = r; }); });
-  const accepted = {field:[],pit:[]}, rejected = [];
-  (body.records || []).forEach(function (r) {
-    const old = r && existing[r.id];
-    let ok = r && typeof r.id === 'string' && (r.type === 'field' || r.type === 'pit') &&
-      r.data && typeof r.data === 'object' && Number.isFinite(r.updatedAt) && owner_(r) === org;
-    ok = ok && (!old || (old.type === r.type && owner_(old) === org));
-    if (!ok) { if (r && r.id) rejected.push(r.id); return; }
-    if (old && old.updatedAt > r.updatedAt) return;
-    const clean = {id:r.id,type:r.type,org:org,data:r.data,updatedAt:r.updatedAt,deleted:!!r.deleted};
-    existing[r.id] = clean; accepted[r.type].push(clean);
-  });
-  ['field','pit'].forEach(function (type) { if (accepted[type].length) upsertMany_(type,accepted[type],now); });
-  const since = Number(body.since)||0;
-  const records = readType_('field',since).concat(readType_('pit',since)).filter(function (r) { return owner_(r) === org; });
-  return out_({ok:true,auth:true,version:2,now:now,records:records,rejected:rejected,
-    reason:rejected.length?'Only scouting records for the selected team are allowed':''});
-}
+  const list=kioskRegistry_(), token=String(body.kioskToken||''), entry=Object.keys(list).map(id=>list[id]).find(x=>x&&x.token===token);
+  if(!entry)return out_({ok:false,auth:false,error:'This kiosk is not authorized. Ask an admin to authorize this device again.'});
+  entry.lastSeen=now;saveKioskRegistry_(list);
 
 function directory_(body) {
   if (ORGS.indexOf(String(body.org)) < 0) return out_({ok:false,error:'Choose a team'});
@@ -181,31 +197,53 @@ function tokenFor_(userId) {
   if (!t) { t = Utilities.getUuid() + Utilities.getUuid(); p.setProperty(key,t); }
   return t;
 }
-function revoke_(id) { PropertiesService.getScriptProperties().deleteProperty('session2_' + id); }
+function revoke_(id) { PropertiesService.getScriptProperties().deleteProperty('session2_' + id); PropertiesService.getScriptProperties().deleteProperty(sessionsProp_(id)); }
 
 function findUser_(id) {
   return readType_('user', 0).filter(function (u) { return u.id === id && !u.deleted; })[0] || null;
 }
 function authedUser_(userId, token) {
-  if (!userId || !token) return null;
-  const u = findUser_(userId);
-  return u && token === tokenFor_(userId) ? u : null;
+  if(!userId||!token)return null;const u=findUser_(userId);if(!u)return null;
+  if(token===tokenFor_(userId))return u; // legacy client compatibility
+  const found=sessionForToken_(userId,token);if(!found)return null;
+  found.session.lastSeen=Date.now();found.list[found.id]=found.session;saveJsonProp_(sessionsProp_(userId),found.list);return u;
 }
-
-function login_(body) {
-  const u = findUser_(body.loginId);
-  const pin = String(body.password || '');
-  const cache = CacheService.getScriptCache(), key = 'attempt_' + String(body.loginId);
-  const attempts = Number(cache.get(key) || 0);
-  if (attempts >= 8) return out_({ok:false,error:'Too many attempts. Try again in 5 minutes.'});
-  if (!u || owner_(u) !== String(body.org) || !/^\d{4}$/.test(pin) || pwHash_(u.id,pin) !== currentHash_(u.id)) {
-    cache.put(key,String(attempts+1),300);
-    return out_({ok:false,error:'Incorrect PIN'});
-  }
-  cache.remove(key);
-  return out_({ok:true,version:2,user:u,token:tokenFor_(u.id),isDefault:!storedHash_(u.id)});
+function sessions_(body) {
+  const actor=authedUser_(body.userId,body.token);if(!actor)return out_({ok:false,error:'Please sign in again'});
+  const targetId=String(body.targetId||actor.id),target=findUser_(targetId);if(!target)return out_({ok:false,error:'No such user'});
+  if(targetId!==actor.id&&(actor.data.role!=='admin'||!scope_(actor,owner_(target))))return out_({ok:false,error:'Admins only'});
+  const list=readSessions_(targetId),items=Object.keys(list).map(id=>({deviceId:id,deviceName:list[id].deviceName,createdAt:list[id].createdAt,lastSeen:list[id].lastSeen,current:list[id].token===body.token}));
+  return out_({ok:true,user:{id:target.id,name:target.data.name},sessions:items});
 }
-
+function sessionRevoke_(body) {
+  const actor=authedUser_(body.userId,body.token);if(!actor)return out_({ok:false,error:'Please sign in again'});
+  const targetId=String(body.targetId||actor.id),target=findUser_(targetId);if(!target)return out_({ok:false,error:'No such user'});
+  if(targetId!==actor.id&&(actor.data.role!=='admin'||!scope_(actor,owner_(target))))return out_({ok:false,error:'Admins only'});
+  const list=readSessions_(targetId);
+  if(body.all===true){saveJsonProp_(sessionsProp_(targetId),{});revoke_(targetId);return out_({ok:true,all:true,currentRevoked:true});}
+  const id=String(body.deviceId||'');if(!list[id])return out_({ok:false,error:'Device session not found'});
+  delete list[id];saveJsonProp_(sessionsProp_(targetId),list);return out_({ok:true,revoked:id});
+}
+function ping_(body,now) {const actor=authedUser_(body.userId,body.token);return actor?out_({ok:true,now:now}):out_({ok:false,auth:false,error:'Please sign in again'});}
+function activity_(body,now) {
+  const admin=authedUser_(body.userId,body.token);if(!admin||admin.data.role!=='admin')return out_({ok:false,error:'Admins only'});
+  const rows=[];readType_('user',0).filter(u=>!u.deleted&&scope_(admin,owner_(u))).forEach(u=>{
+    const list=readSessions_(u.id);Object.keys(list).forEach(id=>{const x=list[id];if(x&&Number(x.lastSeen)>now-180000)rows.push({userId:u.id,userName:u.data.name,org:owner_(u),deviceId:id,deviceName:x.deviceName,lastSeen:x.lastSeen,online:Number(x.lastSeen)>now-90000});});
+  });return out_({ok:true,users:rows.sort((a,b)=>b.lastSeen-a.lastSeen),checkedAt:now});
+}
+function eventsManage_(body) {
+  const actor=authedUser_(body.userId,body.token);if(!actor)return out_({ok:false,error:'Please sign in again'});
+  if(!scope_(actor,body.org))return out_({ok:false,error:'Team access denied'});
+  const key='customEvents_'+String(body.org);let events=jsonProp_(key,[]);
+  if(body.mode==='list')return out_({ok:true,events:events});
+  if(actor.data.role!=='admin')return out_({ok:false,error:'Admins only'});
+  if(body.mode==='remove'){events=events.filter(e=>e.code!==String(body.code||'').toUpperCase());saveJsonProp_(key,events);return out_({ok:true,events:events});}
+  if(body.mode!=='add')return out_({ok:false,error:'Invalid event action'});
+  const code=String(body.event?.code||'').trim().toUpperCase(),name=String(body.event?.name||'').trim();
+  if(!/^[A-Z0-9_-]{3,40}$/.test(code)||!name||name.length>100)return out_({ok:false,error:'Enter a valid event code and name'});
+  const item={code:code,name:name,dateStart:String(body.event.dateStart||'').slice(0,30),venue:String(body.event.venue||'').slice(0,120),city:String(body.event.city||'').slice(0,80)};
+  events=events.filter(e=>e.code!==code);events.push(item);saveJsonProp_(key,events);return out_({ok:true,events:events});
+}
 function setPassword_(body) {
   const u = authedUser_(body.userId, body.token);
   if (!u) return out_({ ok: false, error: 'Please sign in again' });
@@ -214,7 +252,7 @@ function setPassword_(body) {
   if (!/^\d{4}$/.test(np)) return out_({ ok: false, error: 'PIN must contain exactly four digits' });
   setStoredHash_(u.id, np === DEFAULT_PASSWORD ? '' : pwHash_(u.id, np));
   revoke_(u.id);
-  return out_({ ok: true, token: tokenFor_(u.id) });
+  return out_({ ok: true, token: issueSession_(u.id,body.deviceId,body.deviceName) });
 }
 
 function resetPassword_(body) {
