@@ -157,3 +157,11 @@ The frontend and backend must be deployed together. The frontend build label is 
 - Updated service-worker cache and app build.
 
 - Renamed the admin bottom-navigation entry from More to Settings and clarified the page title to make the destination easier to recognize.
+
+
+# Compact offline QR exchange — build 2026-12-09.1
+
+- Removed the full scouting-record inventory (record hashes and timestamps) from every phone QR request. This inventory was included even when the phone had no new scouting records and could create many unnecessary QR frames.
+- The phone now sends its last successful swap timestamp. The hub replies with scouting records updated after that timestamp, while the phone still sends only records newer than its last successful swap.
+- The phone advances its swap watermark only after receiving and validating the hub reply, preserving retry behavior if a transfer is interrupted.
+- Bumped the service-worker cache and app build label. No local scouting records, accounts, or PINs are cleared.
