@@ -226,7 +226,7 @@ function login_(body) {
   const u=findUser_(body.loginId),pin=String(body.password||'');
   const cache=CacheService.getScriptCache(),key='attempt_'+String(body.loginId),attempts=Number(cache.get(key)||0);
   if(attempts>=8)return out_({ok:false,error:'Too many attempts. Try again in 5 minutes.'});
-  if(!u||owner_(u)!==String(body.org)||!/^\\d{4}$/.test(pin)||pwHash_(u.id,pin)!==currentHash_(u.id)){
+  if(!u||owner_(u)!==String(body.org)||!/^\d{4}$/.test(pin)||pwHash_(u.id,pin)!==currentHash_(u.id)){
     cache.put(key,String(attempts+1),300);return out_({ok:false,error:'Incorrect PIN'});
   }
   cache.remove(key);
