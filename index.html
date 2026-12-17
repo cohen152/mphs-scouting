@@ -1755,7 +1755,7 @@ function profileShortcut() {
   return h('button',{class:'profile-shortcut',type:'button','aria-label':'Open your profile',onclick:()=>go('profile')},avatarNode(me().data.photo,me().data.name));
 }
 function navbar() {
-  const active = { board:'board',team:'board',leaderboard:'board',field:'events',events:'events',scheduleAdmin:'events',pit:'pit',saved:'saved',edit:'saved',more:'more',admin:'more',exchange:isAdmin()?'more':'profile',profile:'profile' }[view.name];
+  const active = { board:'board',team:'board',leaderboard:'board',field:'events',events:'events',pit:'pit',saved:'saved',edit:'saved',more:'more',admin:'more',exchange:isAdmin()?'more':'profile',profile:'profile' }[view.name];
   const items=[['board','board','Board'],['events','flag','Events'],['pit','wrench','Pit'],['saved','save','Saved']];
   if(isAdmin()) items.push(['more','more','Settings']);
   return h('nav',{class:'bar'},items.map(([k,i,l])=>h('button',{class:active===k?'on':'',onclick:()=>go(k)},ico(i,24),l)));
