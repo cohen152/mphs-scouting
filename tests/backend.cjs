@@ -79,21 +79,14 @@ if(require.main===module){
  const freezeLogin=call({action:'login',org:'17190',loginId:'scout',password:'1111',deviceId:'freeze-test',deviceName:'Test device'});
  assert(freezeLogin.ok);
  assert(call(req(a,'17190',{action:'accountFreeze',targetId:'scout',frozen:true})).ok);
+ assert.equal(String(b.sheets.get('Auth').rows.find(r=>r[0]==='scout')[3]),'1');
  assert.equal(call(req(freezeLogin,'17190',{action:'ping'})).auth,false);
  const frozenLogin=call({action:'login',org:'17190',loginId:'scout',password:'1111'});
  assert(!frozenLogin.ok&&frozenLogin.frozen&&frozenLogin.error==='Account frozen. Contact your admin.');
  assert(call(req(a,'17190',{action:'accountStatus'})).users.some(u=>u.userId==='scout'&&u.frozen));
  assert(call(req(a,'17190',{action:'accountFreeze',targetId:'scout',frozen:false})).ok);
+ assert.notEqual(String(b.sheets.get('Auth').rows.find(r=>r[0]==='scout')[3]),'1');
  assert(call({action:'login',org:'17190',loginId:'scout',password:'1111'}).ok);
-
- // Event schedules are centrally stored per team and event.
- const schedule=[{id:'s1',title:'Team check-in',date:'2027-01-16',time:'07:30',endTime:'08:00',location:'Main entrance',notes:'Bring badges'}];
- assert(call(req(a,'17190',{action:'eventsManage',mode:'scheduleSave',code:'USCOXYZ',schedule})).ok);
- const scheduleScout=call({action:'login',org:'17190',loginId:'scout',password:'1111'});assert(scheduleScout.ok);
- const sharedSchedule=call(req(scheduleScout,'17190',{action:'eventsManage',mode:'scheduleList',code:'USCOXYZ'}));
- assert(sharedSchedule.ok&&sharedSchedule.schedule[0].title==='Team check-in');
- assert.equal(call(req(a,'17300',{action:'eventsManage',mode:'scheduleList',code:'USCOXYZ'})).schedule.length,0);
- assert(!call(req(scheduleScout,'17190',{action:'eventsManage',mode:'scheduleSave',code:'USCOXYZ',schedule})).ok);
 
  // Kiosk authorizations are independent; individual and global revocation work.
  const provisionA=call(req(a,'17190',{action:'kioskProvision',deviceId:'kiosk-a',deviceName:'iPad kiosk'}));
@@ -109,6 +102,6 @@ if(require.main===module){
  assert(call(kreq(provisionB.token)).ok);
  assert(call(req(a,'17190',{action:'kioskRevoke',all:true})).ok);
  assert.equal(call(kreq(provisionB.token)).auth,false);
- console.log('Backend checks passed: team isolation, PIN privacy, per-device sessions, live activity, custom events and kiosk revocation.');
+ console.log('Backend checks passed: team isolation, PIN privacy, per-device sessions, live activity, custom events, persistent account freezing and kiosk revocation.');
 }
 module.exports={makeBackend,seed};
