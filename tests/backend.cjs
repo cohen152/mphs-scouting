@@ -47,7 +47,7 @@ if(require.main===module){
  assert(!call({action:'login',org:'17190',loginId:'scout',password:'9999'}).ok);
  // Existing password hashes become the requested default PIN without changing scouting data.
  b.ctx.setStoredHash_('scout','legacy-password-hash');assert(call({action:'login',org:'17190',loginId:'scout',password:'1111'}).ok);
- const dir=call({action:'directory',org:'17190'});assert(dir.users.every(u=>Object.keys(u).sort().join(',')==='id,name,org'));
+ const dir=call({action:'directory',org:'17190'});assert(dir.users.every(u=>Object.keys(u).sort().join(',')==='id,name,org,photo'));
  // Per-device sessions: two devices can sign in independently, and revocation is scoped.
  const phoneA=call({action:'login',org:'17190',loginId:'scout',password:'1111',deviceId:'phone-a',deviceName:'iPhone'});
  const phoneB=call({action:'login',org:'17190',loginId:'scout',password:'1111',deviceId:'tablet-b',deviceName:'iPad'});
