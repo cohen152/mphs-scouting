@@ -1,23 +1,22 @@
-# MPHS Scout live leaderboard, account freezing and event schedules — build 2026-12-17.1
+# MPHS Scout live leaderboard and reliable account freezing — build 2026-12-17.2
 
 ## What's new
 - Live team leaderboard ranks locally available match records by average overall, autonomous, tele-op, pollen, and nectar scored elements. These are scouting-derived averages, not official FIRST scores.
-- Admins can freeze/unfreeze accounts from Manage users & teams. Frozen accounts cannot authenticate; registered sessions are revoked and backend requests are denied. Login displays “Account frozen. Contact your admin.” Unfreezing preserves the account, PIN, profile, and scouting records.
-- Added an event-specific Schedule tab. Admins can add, edit, and remove dated schedule items with times, locations, and notes, then publish them centrally. Devices fetch the latest schedule when opening or refreshing the tab and retain the last downloaded copy offline.
+- Admins can freeze/unfreeze accounts from Manage users & teams. Freeze status is now written to the `Auth` sheet alongside authentication data and retained in Script Properties for compatibility. Freezing revokes registered sessions and blocks authenticated backend requests and new online logins. Login displays “Account frozen. Contact your admin.”
+- Removed the event Schedule tab and its editor/API. Existing FIRST event rankings, qualifications, playoffs, and teams remain available. Any old `EventSchedules` sheet is left untouched and is no longer used.
 
 ## Rollout
 1. Back up the spreadsheet, Apps Script source, and unsent offline records.
 2. Replace the full Apps Script `Code.gs` with `backend/Code.gs`, save, and deploy the existing web app as a **New version**, preserving its URL.
 3. Wait for GitHub Pages to publish the frontend/service worker. On each device, connect online and use Settings → Check for app updates.
-4. Test freezing a non-admin test account, confirm sign-in is blocked and sessions lose backend access, then unfreeze and verify its original PIN works.
-5. Add and publish a test event schedule, open Schedule on another device, refresh, and verify it remains visible offline.
+4. Test freezing a non-admin test account while online. Confirm the Auth sheet's `frozen` column shows `1`, the account cannot sign in online, and its existing session cannot make backend requests. Unfreeze and confirm the original PIN works.
+5. Confirm the Events page still has Rankings, Qualifications, Playoffs, and Teams, with no Schedule tab.
 
-## Limitations
-- A fully offline device cannot learn of a freeze until it reconnects; its next authenticated backend request is rejected. Cached offline sign-in may still appear to succeed while disconnected.
-- Schedule publication is centrally stored and shared through the next fetch/refresh; this is not a guaranteed instant push notification. The last fetched schedule remains available offline.
-- Leaderboards use records currently downloaded on each device and current season's game-element fields, not official event standings.
+## Important limitations
+- A device that is fully offline cannot learn that an account was frozen. Cached offline sign-in can still work while disconnected; the account is rejected when it next contacts the backend. Test account freezing with the device online.
+- The Auth sheet now has a fourth `frozen` column. Existing PIN hashes in the first columns are preserved. If the Auth sheet already exists, the backend adds the header.
+- The old `EventSchedules` sheet, if present, is not deleted; its data is no longer read or written by the app.
 
----
 
 # Previous release: device, event and kiosk administration — build 2026-12-09.2
 
