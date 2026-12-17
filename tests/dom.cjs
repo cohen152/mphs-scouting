@@ -1,4 +1,4 @@
-const fs=require('fs'),assert=require('assert'),crypto=require('crypto');
+const fs=require('fs'),assert=require('assert'),crypto=require('crypto'),vm=require('vm');
 const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs');
 (async()=>{
  const backend=makeBackend();seed(backend);let online=true;
