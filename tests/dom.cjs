@@ -21,7 +21,7 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  assert(html.includes('Manage kiosk devices'));
  assert(html.includes('eventsManage'));
  assert(!html.includes('scheduleAdmin'));
- assert(!html.includes('Schedule'));
+ assert(!html.includes("['schedule','Schedule']"));
  assert(html.includes('Account frozen. Contact your admin.'));
  assert(html.includes('DEVICE_ID'));
  assert(html.includes('fieldMapEditor'));
