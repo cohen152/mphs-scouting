@@ -274,19 +274,34 @@ function accountFreeze_(body) {
   return out_({ok:true,userId:target.id,frozen:frozen});
 }
 
+function eventScheduleSheet_(){
+  const ss=SpreadsheetApp.getActiveSpreadsheet();let sh=ss.getSheetByName('EventSchedules');
+  if(!sh){sh=ss.insertSheet('EventSchedules');sh.appendRow(['org','eventCode','itemId','json']);sh.setFrozenRows(1);}
+  return sh;
+}
+function readEventSchedule_(org,code){
+  const sh=eventScheduleSheet_(),last=sh.getLastRow();if(last<2)return [];
+  return sh.getRange(2,1,last-1,4).getValues().filter(r=>String(r[0])===org&&String(r[1])===code).map(r=>{try{return JSON.parse(String(r[3]));}catch(e){return null;}}).filter(Boolean).sort((a,b)=>Number(a.order)-Number(b.order));
+}
+function saveEventSchedule_(org,code,items){
+  const sh=eventScheduleSheet_(),last=sh.getLastRow();
+  if(last>=2){const vals=sh.getRange(2,1,last-1,2).getValues();for(let n=vals.length-1;n>=0;n--)if(String(vals[n][0])===org&&String(vals[n][1])===code)sh.deleteRow(n+2);}
+  if(items.length)sh.getRange(sh.getLastRow()+1,1,items.length,4).setValues(items.map(x=>[org,code,x.id,JSON.stringify(x)]));
+}
+
 function eventsManage_(body) {
   const actor=authedUser_(body.userId,body.token);if(!actor)return out_({ok:false,error:'Please sign in again'});
   if(!scope_(actor,body.org))return out_({ok:false,error:'Team access denied'});
   const key='customEvents_'+String(body.org);let events=jsonProp_(key,[]);
   if(body.mode==='list')return out_({ok:true,events:events});
-  if(body.mode==='scheduleList')return out_({ok:true,schedule:jsonProp_('eventSchedule3_'+String(body.org)+'_'+String(body.code||''),[])});
+  if(body.mode==='scheduleList')return out_({ok:true,schedule:readEventSchedule_(String(body.org),String(body.code||''))});
   if(body.mode==='scheduleSave'){
     if(actor.data.role!=='admin')return out_({ok:false,error:'Admins only'});
     const code=String(body.code||'').trim().toUpperCase(),items=Array.isArray(body.schedule)?body.schedule:[];
     if(!/^[A-Z0-9_-]{3,40}$/.test(code)||items.length>200)return out_({ok:false,error:'Invalid event schedule'});
     const clean=items.map((x,n)=>({id:String(x.id||Utilities.getUuid()).slice(0,80),title:String(x.title||'').trim().slice(0,100),date:String(x.date||'').slice(0,10),time:String(x.time||'').slice(0,20),endTime:String(x.endTime||'').slice(0,20),location:String(x.location||'').trim().slice(0,120),notes:String(x.notes||'').trim().slice(0,500),order:n}));
     if(clean.some(x=>!x.title||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x.date)))return out_({ok:false,error:'Each schedule item needs a title and valid date'});
-    saveJsonProp_('eventSchedule3_'+String(body.org)+'_'+code,clean);
+    saveEventSchedule_(String(body.org),code,clean);
     return out_({ok:true,schedule:clean,updatedAt:Date.now()});
   }
   if(actor.data.role!=='admin')return out_({ok:false,error:'Admins only'});
