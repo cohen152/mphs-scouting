@@ -1874,7 +1874,7 @@ async function sync(manual) {
 }
 function afterSync() {
   if (session && !me()) { session = null; auth = {}; persist(); render(); toast('You were removed. Ask your admin.'); return; }
-  if (['board', 'saved', 'team'].includes(view.name)) render();
+  if (['board', 'saved', 'team', 'leaderboard'].includes(view.name)) render();
 }
 
 /* ================= export ================= */
