@@ -89,10 +89,11 @@ if(require.main===module){
  // Event schedules are centrally stored per team and event.
  const schedule=[{id:'s1',title:'Team check-in',date:'2027-01-16',time:'07:30',endTime:'08:00',location:'Main entrance',notes:'Bring badges'}];
  assert(call(req(a,'17190',{action:'eventsManage',mode:'scheduleSave',code:'USCOXYZ',schedule})).ok);
- const sharedSchedule=call(req(scoutCheck,'17190',{action:'eventsManage',mode:'scheduleList',code:'USCOXYZ'}));
+ const scheduleScout=call({action:'login',org:'17190',loginId:'scout',password:'1111'});assert(scheduleScout.ok);
+ const sharedSchedule=call(req(scheduleScout,'17190',{action:'eventsManage',mode:'scheduleList',code:'USCOXYZ'}));
  assert(sharedSchedule.ok&&sharedSchedule.schedule[0].title==='Team check-in');
  assert.equal(call(req(a,'17300',{action:'eventsManage',mode:'scheduleList',code:'USCOXYZ'})).schedule.length,0);
- assert(!call(req(scoutCheck,'17190',{action:'eventsManage',mode:'scheduleSave',code:'USCOXYZ',schedule})).ok);
+ assert(!call(req(scheduleScout,'17190',{action:'eventsManage',mode:'scheduleSave',code:'USCOXYZ',schedule})).ok);
 
  // Kiosk authorizations are independent; individual and global revocation work.
  const provisionA=call(req(a,'17190',{action:'kioskProvision',deviceId:'kiosk-a',deviceName:'iPad kiosk'}));
