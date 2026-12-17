@@ -75,6 +75,25 @@ if(require.main===module){
  assert.equal(call(req(a,'17300',{action:'eventsManage',mode:'list'})).events.length,0);
  assert(call(req(a,'17300',{action:'eventsManage',mode:'add',event:{code:'USCOBEE',name:'Hiveminds event'}})).ok);
 
+ // Account freezing blocks fresh logins and existing sessions, then unfreezing restores access.
+ const freezeLogin=call({action:'login',org:'17190',loginId:'scout',password:'1111',deviceId:'freeze-test',deviceName:'Test device'});
+ assert(freezeLogin.ok);
+ assert(call(req(a,'17190',{action:'accountFreeze',targetId:'scout',frozen:true})).ok);
+ assert.equal(call(req(freezeLogin,'17190',{action:'ping'})).auth,false);
+ const frozenLogin=call({action:'login',org:'17190',loginId:'scout',password:'1111'});
+ assert(!frozenLogin.ok&&frozenLogin.frozen&&frozenLogin.error==='Account frozen. Contact your admin.');
+ assert(call(req(a,'17190',{action:'accountStatus'})).users.some(u=>u.userId==='scout'&&u.frozen));
+ assert(call(req(a,'17190',{action:'accountFreeze',targetId:'scout',frozen:false})).ok);
+ assert(call({action:'login',org:'17190',loginId:'scout',password:'1111'}).ok);
+
+ // Event schedules are centrally stored per team and event.
+ const schedule=[{id:'s1',title:'Team check-in',date:'2027-01-16',time:'07:30',endTime:'08:00',location:'Main entrance',notes:'Bring badges'}];
+ assert(call(req(a,'17190',{action:'eventsManage',mode:'scheduleSave',code:'USCOXYZ',schedule})).ok);
+ const sharedSchedule=call(req(scoutCheck,'17190',{action:'eventsManage',mode:'scheduleList',code:'USCOXYZ'}));
+ assert(sharedSchedule.ok&&sharedSchedule.schedule[0].title==='Team check-in');
+ assert.equal(call(req(a,'17300',{action:'eventsManage',mode:'scheduleList',code:'USCOXYZ'})).schedule.length,0);
+ assert(!call(req(scoutCheck,'17190',{action:'eventsManage',mode:'scheduleSave',code:'USCOXYZ',schedule})).ok);
+
  // Kiosk authorizations are independent; individual and global revocation work.
  const provisionA=call(req(a,'17190',{action:'kioskProvision',deviceId:'kiosk-a',deviceName:'iPad kiosk'}));
  const provisionB=call(req(a,'17190',{action:'kioskProvision',deviceId:'kiosk-b',deviceName:'Spare kiosk'}));
