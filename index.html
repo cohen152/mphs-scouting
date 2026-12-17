@@ -574,10 +574,16 @@ const scouted = t => t.pit.length > 0 || t.field.length > 0;
 
 /* ================= views ================= */
 const views = {};
+let leaderboardMetric='overall';
+const leaderboardMetrics=[['overall','Overall'],['auton','Autonomous'],['teleop','Tele-op'],['pollen','Pollen'],['nectar','Nectar']];
+function leaderboardStats(t){const rows=t.field.filter(r=>!r.deleted),n=rows.length,s={overall:0,auton:0,teleop:0,pollen:0,nectar:0};rows.forEach(r=>{const d=r.data||{},ap=Number(d.a_pollenHive)||0,an=Number(d.a_nectarHive)||0,tp=(Number(d.t_pollenHive)||0)+(Number(d.t_pollenFlower)||0),tn=(Number(d.t_nectarHive)||0)+(Number(d.t_nectarFlower)||0),g=Number(d.t_garden)||0;s.auton+=ap+an;s.teleop+=tp+tn+g;s.pollen+=ap+tp;s.nectar+=an+tn;s.overall+=ap+an+tp+tn+g;});return{team:t.team,name:t.name||'',matches:n,averages:Object.fromEntries(Object.keys(s).map(k=>[k,n?s[k]/n:0]))};}
+views.leaderboard=()=>{const rows=teamIndex().map(leaderboardStats).filter(x=>x.matches).sort((a,b)=>b.averages[leaderboardMetric]-a.averages[leaderboardMetric]||b.matches-a.matches||numSort(a.team,b.team));return h('div',{},h('button',{class:'btn o s',onclick:()=>go('board')},'← Scouting board'),h('h1',{},'Live leaderboard'),h('p',{class:'meta'},'Average scored game elements per match · team '+activeOrg),h('div',{class:'chips'},leaderboardMetrics.map(([k,label])=>h('button',{class:leaderboardMetric===k?'on':'',onclick:()=>{leaderboardMetric=k;render();}},label))),rows.length?h('div',{class:'card'},rows.map((r,n)=>h('div',{class:'row',style:'padding:10px 0;border-bottom:1px solid var(--line)'},h('b',{},'#'+(n+1)),h('strong',{},r.team),h('span',{},r.name),h('span',{class:'sp'}),h('b',{},r.averages[leaderboardMetric].toFixed(1)),h('span',{class:'meta'},r.matches+' matches')))):h('div',{class:'card'},'No match scouting data yet.'),h('p',{class:'meta'},'Scouting-derived averages, not official FIRST scores. Rankings update when this device receives new scouting records.'));};
 /* ================= official event information ================= */
 const EVENT_DEFAULT = {code:'USCOBRQ',name:'Broomfield Qualifier',dateStart:'2027-01-16',venue:'Prospect Ridge Academy',city:'Broomfield'};
 const EVENT_SEASON = 2026;
 let eventTab='rankings', eventOnlyUs=false;
+const eventSchedules={},eventScheduleLoaded={};
+let scheduleEditorRows=null;
 const eventBusy=new Set(), eventErrors={};
 const eventChoice = () => LS.get('scout.eventChoice.'+activeOrg, EVENT_DEFAULT.code);
 const eventCacheKey = (org,code) => 'scout.eventData.'+org+'.'+EVENT_SEASON+'.'+code;
@@ -611,6 +617,7 @@ function eventTime(s) {
   const d=new Date(s);return isNaN(d)?'Time TBA':d.toLocaleString([], {timeZone:'America/Denver',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' MT';
 }
 let customEventsLoaded={};
+async function loadEventSchedule(org,code,force=false){const key=org+':'+code;if(eventScheduleLoaded[key]&&!force)return;eventScheduleLoaded[key]=true;try{const j=await api({action:'eventsManage',mode:'scheduleList',org,code,userId:session,token:auth.token});if(!j.ok)throw new Error(j.error||'Could not load schedule');eventSchedules[key]=j.schedule||[];LS.set('scout.schedule.'+key,eventSchedules[key]);}catch(e){eventSchedules[key]=LS.get('scout.schedule.'+key,[]);}if(view.name==='events'&&eventTab==='schedule'&&activeOrg===org&&eventChoice()===code)render();}
 async function loadCustomEvents(org) {
   if(customEventsLoaded[org])return;
   customEventsLoaded[org]=true;
@@ -620,6 +627,7 @@ async function loadCustomEvents(org) {
 views.events=()=>{
   loadCustomEvents(activeOrg);
   const code=eventChoice(), data=eventData(), baseList=LS.get('scout.eventList.'+activeOrg,[EVENT_DEFAULT]);
+  const scheduleKey=activeOrg+':'+code;if(!eventScheduleLoaded[scheduleKey])loadEventSchedule(activeOrg,code);
   const custom=LS.get('scout.customEvents.'+activeOrg,[]);
   const list=[...baseList,...custom.filter(c=>!baseList.some(b=>b.code===c.code))];
   if(!list.some(e=>e.code===code)) list.push(code===EVENT_DEFAULT.code?EVENT_DEFAULT:{code,name:code});
@@ -631,7 +639,8 @@ views.events=()=>{
     h('div',{class:'card'},h('h2',{},event.name),h('p',{class:'meta'},[String(event.dateStart||'').slice(0,10),event.venue,event.city].filter(Boolean).join(' · ')),h('a',{class:'lnk',href:'https://ftc-events.firstinspires.org/'+EVENT_SEASON+'/'+encodeURIComponent(code),target:'_blank',rel:'noopener'},'View on FIRST')),
     !navigator.onLine?h('p',{class:'notice'},'Offline — showing previously downloaded information.'):null,
     eventErrors[activeOrg]?h('p',{class:'notice',role:'status'},eventErrors[activeOrg]):null,
-    h('div',{class:'chips'},[['rankings','Rankings'],['qual','Qualifications'],['playoff','Playoffs'],['teams','Teams']].map(([key,label])=>h('button',{class:eventTab===key?'on':'','aria-pressed':eventTab===key,onclick:()=>{eventTab=key;render();}},label)))];
+    h('div',{class:'chips'},[['rankings','Rankings'],['qual','Qualifications'],['playoff','Playoffs'],['teams','Teams'],['schedule','Schedule']].map(([key,label])=>h('button',{class:eventTab===key?'on':'','aria-pressed':eventTab===key,onclick:()=>{eventTab=key;render();}},label)))];
+  if(eventTab==='schedule'){const rows=eventSchedules[scheduleKey]||LS.get('scout.schedule.'+scheduleKey,[]);out.push(h('div',{class:'row',style:'margin:10px 0'},h('button',{class:'btn o s',onclick:()=>loadEventSchedule(activeOrg,code,true)},ico('refresh',16),'Refresh schedule'),h('span',{class:'meta'},'Shared schedule · '+rows.length+' items')));if(!rows.length)out.push(h('div',{class:'card'},'No schedule published for this event yet.'));out.push(...[...rows].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)||a.order-b.order).map(x=>h('div',{class:'card'},h('div',{class:'row'},h('strong',{},x.title),h('span',{class:'sp'}),h('span',{class:'badge'},x.date)),h('p',{class:'meta'},[x.time,x.endTime?'– '+x.endTime:'',x.location].filter(Boolean).join(' · ')),x.notes?h('p',{},x.notes):null)));if(isAdmin())out.push(h('button',{class:'btn full',onclick:()=>go('scheduleAdmin')},ico('edit',16),'Edit event schedule'));return h('div',{},out);}
   const section=data?.sections?.[eventTab], items=section?.items||[];
   if(section?.error) out.push(h('p',{class:'notice'},section.error+(section.fetchedAt?' Showing saved data.':'')));
   if(section?.fetchedAt) out.push(h('p',{class:'meta'},'Downloaded '+fmtTime(section.fetchedAt)+' · Refresh online for updates.'));
@@ -648,6 +657,7 @@ views.events=()=>{
   return h('div',{},out);
 };
 
+views.scheduleAdmin=()=>{if(!isAdmin())return views.events();const code=eventChoice(),key=activeOrg+':'+code;if(!eventScheduleLoaded[key])loadEventSchedule(activeOrg,code);if(scheduleEditorRows===null)scheduleEditorRows=(eventSchedules[key]||LS.get('scout.schedule.'+key,[])).map(x=>({...x}));const rows=scheduleEditorRows;return h('div',{},h('button',{class:'btn o s',onclick:()=>{scheduleEditorRows=null;go('events');}},'← Back to event'),h('h1',{},'Edit event schedule'),h('p',{class:'meta'},'Shared with team '+activeOrg+' · '+code+'. Publish to make it available on other devices.'),...rows.map((x,n)=>h('div',{class:'card'},h('div',{class:'row'},h('strong',{},'Item '+(n+1)),h('span',{class:'sp'}),h('button',{class:'btn d s',onclick:()=>{scheduleEditorRows.splice(n,1);render();}},'Remove')),h('input',{value:x.title,placeholder:'Activity',onchange:e=>x.title=e.target.value}),h('div',{class:'row'},h('input',{type:'date',value:x.date,onchange:e=>x.date=e.target.value}),h('input',{type:'time',value:x.time,onchange:e=>x.time=e.target.value}),h('input',{type:'time',value:x.endTime,onchange:e=>x.endTime=e.target.value})),h('input',{value:x.location,placeholder:'Location (optional)',onchange:e=>x.location=e.target.value}),h('textarea',{rows:2,placeholder:'Notes (optional)',onchange:e=>x.notes=e.target.value},x.notes||''))),h('button',{class:'btn o full',onclick:()=>{scheduleEditorRows.push({id:'new-'+Date.now(),title:'',date:'',time:'',endTime:'',location:'',notes:''});render();}},ico('plus',16),'Add schedule item'),h('button',{class:'btn full',onclick:async()=>{const j=await api({action:'eventsManage',mode:'scheduleSave',org:activeOrg,code,schedule:rows,userId:session,token:auth.token});if(!j.ok){toast(j.error||'Could not publish schedule');return;}eventSchedules[key]=j.schedule||[];eventScheduleLoaded[key]=true;LS.set('scout.schedule.'+key,eventSchedules[key]);scheduleEditorRows=null;toast('Schedule published');go('events');}},ico('upload',16),'Publish schedule'));};
 /* ---------- match scouting form ---------- */
 function matchFormView(team, rec) {
   const d=rec?{...rec.data}:defaults('field',{team:String(team||''),robot:'Red 1'});
@@ -717,7 +727,7 @@ views.board = () => {
     .map(([k, l]) => h('button', { class: boardF.f === k ? 'on' : '', onclick: () => { boardF.f = k; drawChips(); draw(); } }, l)));
   drawChips(); draw();
   return h('div', {},
-    h('h1', {}, 'Scouting board'),
+    h('div',{class:'row',style:'justify-content:space-between;align-items:center'},h('h1', {}, 'Scouting board'),h('button',{class:'btn o s',onclick:()=>go('leaderboard')},ico('trophy',16),'Live leaderboard')),
     targets.length ? h('div', {}, h('div', { class: 'meta' }, done + ' of ' + targets.length + ' target teams scouted'), h('div', { class: 'bar-prog' }, h('div', { style: 'width:' + Math.round(100 * done / targets.length) + '%' }))) : null,
     h('input', { type: 'search', placeholder: 'Search team # or name', value: boardF.q, oninput: e => { boardF.q = e.target.value; draw(); } }),
     chips, listEl);
@@ -840,7 +850,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-09.2';
+const APP_BUILD = '2026-12-17.1';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -1154,8 +1164,11 @@ views.profile = () => {
   );
 };
 
+const accountFrozenCache={};
+const accountFrozenLoaded={};
 views.admin = () => {
   if (!isAdmin()) return views.board();
+  if(!accountFrozenLoaded[activeOrg]){accountFrozenLoaded[activeOrg]=true;api({action:'accountStatus',org:activeOrg,userId:session,token:auth.token}).then(j=>{if(j.ok){accountFrozenCache[activeOrg]=Object.fromEntries((j.users||[]).map(u=>[u.userId,!!u.frozen]));render();}else accountFrozenLoaded[activeOrg]=false;}).catch(()=>{accountFrozenLoaded[activeOrg]=false;});}
   const keep = f => () => { const y = scrollY; f(); render(); scrollTo(0, y); };
   const us = users().sort((a, b) => a.data.name.localeCompare(b.data.name));
   const admins = us.filter(u => u.data.role === 'admin').length;
@@ -1179,6 +1192,8 @@ views.admin = () => {
       } }, ['scout', 'hub', 'admin'].map(r => h('option', { value: r, selected: u.data.role === r }, r)))),
     h('div', { class: 'row', style: 'margin-top:8px' },
       h('button',{class:'btn o s',onclick:()=>go('devices',u.id)},ico('smartphone',16),'Devices'),
+      u.id!==session?h('button',{class:'btn o s',onclick:async()=>{const frozen=!!(accountFrozenCache[activeOrg]||{})[u.id];if(!frozen&&!confirm('Freeze '+u.data.name+'? They will be signed out and blocked from logging in.'))return;const j=await api({action:'accountFreeze',userId:session,token:auth.token,targetId:u.id,frozen:!frozen});if(!j.ok){toast(j.error||'Could not update account');return;}accountFrozenCache[activeOrg]=Object.assign({},accountFrozenCache[activeOrg],{[u.id]:!frozen});toast(!frozen?'Account frozen':'Account unfrozen');render();}},ico('lock',16),(accountFrozenCache[activeOrg]||{})[u.id]?'Unfreeze':'Freeze') : null,
+      (accountFrozenCache[activeOrg]||{})[u.id]?h('span',{class:'badge no'},'Frozen'):null,
       u.id !== session ? h('button', { class: 'btn o s', onclick: () => resetPassword(u) }, ico('key', 16), 'Reset PIN') : null,
       h('span', { class: 'sp' }),
       h('button', { class: 'btn d s', onclick: () => {
@@ -1237,7 +1252,7 @@ async function signIn(name, pw, msgEl, btn) {
   try {
     const j = await api({ action: 'login', loginId:loginUser.id, name, password: pw, deviceId:DEVICE_ID, deviceName:deviceLabel() });
     if (version !== scopeVersion) return;
-    if (!j.ok) { msgEl.textContent = j.error || 'The server rejected sign-in without a reason.'; btn.disabled = false; return; }
+    if (!j.ok) { msgEl.textContent = j.frozen ? 'Account frozen. Contact your admin.' : (j.error || 'The server rejected sign-in without a reason.'); btn.disabled = false; return; }
     if (j.version !== 2) { msgEl.textContent = 'Your PIN was accepted, but the backend is an incompatible version. Deploy the latest Code.gs as a New version in Apps Script, then reset this app to its built-in connection settings.'; btn.disabled = false; return; }
     if (!j.user || j.user.id !== loginUser.id || !j.user.data || typeof j.token !== 'string' || !j.token) { msgEl.textContent = 'The server returned an incomplete login. Ask your admin to redeploy the current backend.'; btn.disabled = false; return; }
     loginTransition({...j.user.data,photo:j.user.data.photo||loginUser.photo||''});
@@ -1746,7 +1761,7 @@ function profileShortcut() {
   return h('button',{class:'profile-shortcut',type:'button','aria-label':'Open your profile',onclick:()=>go('profile')},avatarNode(me().data.photo,me().data.name));
 }
 function navbar() {
-  const active = { board:'board',team:'board',field:'events',events:'events',pit:'pit',saved:'saved',edit:'saved',more:'more',admin:'more',exchange:isAdmin()?'more':'profile',profile:'profile' }[view.name];
+  const active = { board:'board',team:'board',leaderboard:'board',field:'events',events:'events',scheduleAdmin:'events',pit:'pit',saved:'saved',edit:'saved',more:'more',admin:'more',exchange:isAdmin()?'more':'profile',profile:'profile' }[view.name];
   const items=[['board','board','Board'],['events','flag','Events'],['pit','wrench','Pit'],['saved','save','Saved']];
   if(isAdmin()) items.push(['more','more','Settings']);
   return h('nav',{class:'bar'},items.map(([k,i,l])=>h('button',{class:active===k?'on':'',onclick:()=>go(k)},ico(i,24),l)));
