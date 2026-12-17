@@ -39,6 +39,8 @@ function doPost(e) {
     if (body.action === 'ping') return ping_(body, now);
     if (body.action === 'activity') return activity_(body, now);
     if (body.action === 'eventsManage') return eventsManage_(body);
+    if (body.action === 'accountStatus') return accountStatus_(body);
+    if (body.action === 'accountFreeze') return accountFreeze_(body);
     if (body.action === 'setpw') return setPassword_(body);
     if (body.action === 'resetpw') return resetPassword_(body);
     return sync_(body, now);
@@ -215,8 +217,9 @@ function revoke_(id) { PropertiesService.getScriptProperties().deleteProperty('s
 function findUser_(id) {
   return readType_('user', 0).filter(function (u) { return u.id === id && !u.deleted; })[0] || null;
 }
+function accountFrozen_(userId) { return PropertiesService.getScriptProperties().getProperty('accountFrozen3_' + String(userId)) === '1'; }
 function authedUser_(userId, token) {
-  if(!userId||!token)return null;const u=findUser_(userId);if(!u)return null;
+  if(!userId||!token)return null;const u=findUser_(userId);if(!u||accountFrozen_(userId))return null;
   const legacy=PropertiesService.getScriptProperties().getProperty('session2_'+userId);
   if(legacy&&token===legacy)return u; // legacy client compatibility
   const found=sessionForToken_(userId,token);if(!found)return null;
@@ -224,6 +227,7 @@ function authedUser_(userId, token) {
 }
 function login_(body) {
   const u=findUser_(body.loginId),pin=String(body.password||'');
+  if(u && owner_(u)===String(body.org) && accountFrozen_(u.id))return out_({ok:false,error:'Account frozen. Contact your admin.',frozen:true});
   const cache=CacheService.getScriptCache(),key='attempt_'+String(body.loginId),attempts=Number(cache.get(key)||0);
   if(attempts>=8)return out_({ok:false,error:'Too many attempts. Try again in 5 minutes.'});
   if(!u||owner_(u)!==String(body.org)||!/^\d{4}$/.test(pin)||pwHash_(u.id,pin)!==currentHash_(u.id)){
@@ -255,11 +259,36 @@ function activity_(body,now) {
     const list=readSessions_(u.id);Object.keys(list).forEach(id=>{const x=list[id];if(x&&Number(x.lastSeen)>now-180000)rows.push({userId:u.id,userName:u.data.name,org:owner_(u),deviceId:id,deviceName:x.deviceName,lastSeen:x.lastSeen,online:Number(x.lastSeen)>now-90000});});
   });return out_({ok:true,users:rows.sort((a,b)=>b.lastSeen-a.lastSeen),checkedAt:now});
 }
+function accountStatus_(body) {
+  const actor=authedUser_(body.userId,body.token);if(!actor||actor.data.role!=='admin')return out_({ok:false,error:'Admins only'});
+  const org=String(body.org||owner_(actor));if(!scope_(actor,org))return out_({ok:false,error:'Team access denied'});
+  return out_({ok:true,users:readType_('user',0).filter(u=>!u.deleted&&owner_(u)===org).map(u=>({userId:u.id,name:u.data.name,frozen:accountFrozen_(u.id)}))});
+}
+function accountFreeze_(body) {
+  const actor=authedUser_(body.userId,body.token);if(!actor||actor.data.role!=='admin')return out_({ok:false,error:'Admins only'});
+  const target=findUser_(String(body.targetId||''));if(!target)return out_({ok:false,error:'No such user'});
+  if(!scope_(actor,owner_(target)))return out_({ok:false,error:'Team access denied'});
+  if(target.id===actor.id)return out_({ok:false,error:'You cannot freeze your own account'});
+  const frozen=body.frozen===true,key='accountFrozen3_'+target.id,props=PropertiesService.getScriptProperties();
+  if(frozen){props.setProperty(key,'1');revoke_(target.id);}else props.deleteProperty(key);
+  return out_({ok:true,userId:target.id,frozen:frozen});
+}
+
 function eventsManage_(body) {
   const actor=authedUser_(body.userId,body.token);if(!actor)return out_({ok:false,error:'Please sign in again'});
   if(!scope_(actor,body.org))return out_({ok:false,error:'Team access denied'});
   const key='customEvents_'+String(body.org);let events=jsonProp_(key,[]);
   if(body.mode==='list')return out_({ok:true,events:events});
+  if(body.mode==='scheduleList')return out_({ok:true,schedule:jsonProp_('eventSchedule3_'+String(body.org)+'_'+String(body.code||''),[])});
+  if(body.mode==='scheduleSave'){
+    if(actor.data.role!=='admin')return out_({ok:false,error:'Admins only'});
+    const code=String(body.code||'').trim().toUpperCase(),items=Array.isArray(body.schedule)?body.schedule:[];
+    if(!/^[A-Z0-9_-]{3,40}$/.test(code)||items.length>200)return out_({ok:false,error:'Invalid event schedule'});
+    const clean=items.map((x,n)=>({id:String(x.id||Utilities.getUuid()).slice(0,80),title:String(x.title||'').trim().slice(0,100),date:String(x.date||'').slice(0,10),time:String(x.time||'').slice(0,20),endTime:String(x.endTime||'').slice(0,20),location:String(x.location||'').trim().slice(0,120),notes:String(x.notes||'').trim().slice(0,500),order:n}));
+    if(clean.some(x=>!x.title||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x.date)))return out_({ok:false,error:'Each schedule item needs a title and valid date'});
+    saveJsonProp_('eventSchedule3_'+String(body.org)+'_'+code,clean);
+    return out_({ok:true,schedule:clean,updatedAt:Date.now()});
+  }
   if(actor.data.role!=='admin')return out_({ok:false,error:'Admins only'});
   if(body.mode==='remove'){events=events.filter(e=>e.code!==String(body.code||'').toUpperCase());saveJsonProp_(key,events);return out_({ok:true,events:events});}
   if(body.mode!=='add')return out_({ok:false,error:'Invalid event action'});
