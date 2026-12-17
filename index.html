@@ -582,8 +582,6 @@ views.leaderboard=()=>{const rows=teamIndex().map(leaderboardStats).filter(x=>x.
 const EVENT_DEFAULT = {code:'USCOBRQ',name:'Broomfield Qualifier',dateStart:'2027-01-16',venue:'Prospect Ridge Academy',city:'Broomfield'};
 const EVENT_SEASON = 2026;
 let eventTab='rankings', eventOnlyUs=false;
-const eventSchedules={},eventScheduleLoaded={};
-let scheduleEditorRows=null;
 const eventBusy=new Set(), eventErrors={};
 const eventChoice = () => LS.get('scout.eventChoice.'+activeOrg, EVENT_DEFAULT.code);
 const eventCacheKey = (org,code) => 'scout.eventData.'+org+'.'+EVENT_SEASON+'.'+code;
@@ -617,7 +615,6 @@ function eventTime(s) {
   const d=new Date(s);return isNaN(d)?'Time TBA':d.toLocaleString([], {timeZone:'America/Denver',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' MT';
 }
 let customEventsLoaded={};
-async function loadEventSchedule(org,code,force=false){const key=org+':'+code;if(eventScheduleLoaded[key]&&!force)return;eventScheduleLoaded[key]=true;try{const j=await api({action:'eventsManage',mode:'scheduleList',org,code,userId:session,token:auth.token});if(!j.ok)throw new Error(j.error||'Could not load schedule');eventSchedules[key]=j.schedule||[];LS.set('scout.schedule.'+key,eventSchedules[key]);}catch(e){eventSchedules[key]=LS.get('scout.schedule.'+key,[]);}if(view.name==='events'&&eventTab==='schedule'&&activeOrg===org&&eventChoice()===code)render();}
 async function loadCustomEvents(org) {
   if(customEventsLoaded[org])return;
   customEventsLoaded[org]=true;
@@ -627,7 +624,6 @@ async function loadCustomEvents(org) {
 views.events=()=>{
   loadCustomEvents(activeOrg);
   const code=eventChoice(), data=eventData(), baseList=LS.get('scout.eventList.'+activeOrg,[EVENT_DEFAULT]);
-  const scheduleKey=activeOrg+':'+code;if(!eventScheduleLoaded[scheduleKey])loadEventSchedule(activeOrg,code);
   const custom=LS.get('scout.customEvents.'+activeOrg,[]);
   const list=[...baseList,...custom.filter(c=>!baseList.some(b=>b.code===c.code))];
   if(!list.some(e=>e.code===code)) list.push(code===EVENT_DEFAULT.code?EVENT_DEFAULT:{code,name:code});
@@ -639,8 +635,7 @@ views.events=()=>{
     h('div',{class:'card'},h('h2',{},event.name),h('p',{class:'meta'},[String(event.dateStart||'').slice(0,10),event.venue,event.city].filter(Boolean).join(' · ')),h('a',{class:'lnk',href:'https://ftc-events.firstinspires.org/'+EVENT_SEASON+'/'+encodeURIComponent(code),target:'_blank',rel:'noopener'},'View on FIRST')),
     !navigator.onLine?h('p',{class:'notice'},'Offline — showing previously downloaded information.'):null,
     eventErrors[activeOrg]?h('p',{class:'notice',role:'status'},eventErrors[activeOrg]):null,
-    h('div',{class:'chips'},[['rankings','Rankings'],['qual','Qualifications'],['playoff','Playoffs'],['teams','Teams'],['schedule','Schedule']].map(([key,label])=>h('button',{class:eventTab===key?'on':'','aria-pressed':eventTab===key,onclick:()=>{eventTab=key;render();}},label)))];
-  if(eventTab==='schedule'){const rows=eventSchedules[scheduleKey]||LS.get('scout.schedule.'+scheduleKey,[]);out.push(h('div',{class:'row',style:'margin:10px 0'},h('button',{class:'btn o s',onclick:()=>loadEventSchedule(activeOrg,code,true)},ico('refresh',16),'Refresh schedule'),h('span',{class:'meta'},'Shared schedule · '+rows.length+' items')));if(!rows.length)out.push(h('div',{class:'card'},'No schedule published for this event yet.'));out.push(...[...rows].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)||a.order-b.order).map(x=>h('div',{class:'card'},h('div',{class:'row'},h('strong',{},x.title),h('span',{class:'sp'}),h('span',{class:'badge'},x.date)),h('p',{class:'meta'},[x.time,x.endTime?'– '+x.endTime:'',x.location].filter(Boolean).join(' · ')),x.notes?h('p',{},x.notes):null)));if(isAdmin())out.push(h('button',{class:'btn full',onclick:()=>go('scheduleAdmin')},ico('edit',16),'Edit event schedule'));return h('div',{},out);}
+    h('div',{class:'chips'},[['rankings','Rankings'],['qual','Qualifications'],['playoff','Playoffs'],['teams','Teams']].map(([key,label])=>h('button',{class:eventTab===key?'on':'','aria-pressed':eventTab===key,onclick:()=>{eventTab=key;render();}},label)))];
   const section=data?.sections?.[eventTab], items=section?.items||[];
   if(section?.error) out.push(h('p',{class:'notice'},section.error+(section.fetchedAt?' Showing saved data.':'')));
   if(section?.fetchedAt) out.push(h('p',{class:'meta'},'Downloaded '+fmtTime(section.fetchedAt)+' · Refresh online for updates.'));
@@ -657,7 +652,6 @@ views.events=()=>{
   return h('div',{},out);
 };
 
-views.scheduleAdmin=()=>{if(!isAdmin())return views.events();const code=eventChoice(),key=activeOrg+':'+code;if(!eventScheduleLoaded[key])loadEventSchedule(activeOrg,code);if(scheduleEditorRows===null)scheduleEditorRows=(eventSchedules[key]||LS.get('scout.schedule.'+key,[])).map(x=>({...x}));const rows=scheduleEditorRows;return h('div',{},h('button',{class:'btn o s',onclick:()=>{scheduleEditorRows=null;go('events');}},'← Back to event'),h('h1',{},'Edit event schedule'),h('p',{class:'meta'},'Shared with team '+activeOrg+' · '+code+'. Publish to make it available on other devices.'),...rows.map((x,n)=>h('div',{class:'card'},h('div',{class:'row'},h('strong',{},'Item '+(n+1)),h('span',{class:'sp'}),h('button',{class:'btn d s',onclick:()=>{scheduleEditorRows.splice(n,1);render();}},'Remove')),h('input',{value:x.title,placeholder:'Activity',onchange:e=>x.title=e.target.value}),h('div',{class:'row'},h('input',{type:'date',value:x.date,onchange:e=>x.date=e.target.value}),h('input',{type:'time',value:x.time,onchange:e=>x.time=e.target.value}),h('input',{type:'time',value:x.endTime,onchange:e=>x.endTime=e.target.value})),h('input',{value:x.location,placeholder:'Location (optional)',onchange:e=>x.location=e.target.value}),h('textarea',{rows:2,placeholder:'Notes (optional)',onchange:e=>x.notes=e.target.value},x.notes||''))),h('button',{class:'btn o full',onclick:()=>{scheduleEditorRows.push({id:'new-'+Date.now(),title:'',date:'',time:'',endTime:'',location:'',notes:''});render();}},ico('plus',16),'Add schedule item'),h('button',{class:'btn full',onclick:async()=>{const j=await api({action:'eventsManage',mode:'scheduleSave',org:activeOrg,code,schedule:rows,userId:session,token:auth.token});if(!j.ok){toast(j.error||'Could not publish schedule');return;}eventSchedules[key]=j.schedule||[];eventScheduleLoaded[key]=true;LS.set('scout.schedule.'+key,eventSchedules[key]);scheduleEditorRows=null;toast('Schedule published');go('events');}},ico('upload',16),'Publish schedule'));};
 /* ---------- match scouting form ---------- */
 function matchFormView(team, rec) {
   const d=rec?{...rec.data}:defaults('field',{team:String(team||''),robot:'Red 1'});
@@ -850,7 +844,7 @@ views.saved = () => {
 };
 
 // Local-only measurements for diagnosing installed iPhone viewport issues.
-const APP_BUILD = '2026-12-17.1';
+const APP_BUILD = '2026-12-17.2';
 const layoutSamples = {};
 function captureLayout() {
   if (!isAdmin()) return;
@@ -1192,7 +1186,7 @@ views.admin = () => {
       } }, ['scout', 'hub', 'admin'].map(r => h('option', { value: r, selected: u.data.role === r }, r)))),
     h('div', { class: 'row', style: 'margin-top:8px' },
       h('button',{class:'btn o s',onclick:()=>go('devices',u.id)},ico('smartphone',16),'Devices'),
-      u.id!==session?h('button',{class:'btn o s',onclick:async()=>{const frozen=!!(accountFrozenCache[activeOrg]||{})[u.id];if(!frozen&&!confirm('Freeze '+u.data.name+'? They will be signed out and blocked from logging in.'))return;const j=await api({action:'accountFreeze',userId:session,token:auth.token,targetId:u.id,frozen:!frozen});if(!j.ok){toast(j.error||'Could not update account');return;}accountFrozenCache[activeOrg]=Object.assign({},accountFrozenCache[activeOrg],{[u.id]:!frozen});toast(!frozen?'Account frozen':'Account unfrozen');render();}},ico('lock',16),(accountFrozenCache[activeOrg]||{})[u.id]?'Unfreeze':'Freeze') : null,
+      u.id!==session?h('button',{class:'btn o s',onclick:async()=>{const frozen=!!(accountFrozenCache[activeOrg]||{})[u.id];if(!frozen&&!confirm('Freeze '+u.data.name+'? They will be signed out and blocked from logging in when online.'))return;try{const j=await api({action:'accountFreeze',userId:session,token:auth.token,targetId:u.id,frozen:!frozen});if(!j.ok)throw new Error(j.error||'Could not update account');const check=await api({action:'accountStatus',org:activeOrg,userId:session,token:auth.token});if(!check.ok)throw new Error(check.error||'Could not verify account status');accountFrozenCache[activeOrg]=Object.fromEntries((check.users||[]).map(x=>[x.userId,!!x.frozen]));toast(accountFrozenCache[activeOrg][u.id]?'Account frozen':'Account unfrozen');render();}catch(e){toast(e.message||'Could not update account');}},ico('lock',16),(accountFrozenCache[activeOrg]||{})[u.id]?'Unfreeze':'Freeze') : null,
       (accountFrozenCache[activeOrg]||{})[u.id]?h('span',{class:'badge no'},'Frozen'):null,
       u.id !== session ? h('button', { class: 'btn o s', onclick: () => resetPassword(u) }, ico('key', 16), 'Reset PIN') : null,
       h('span', { class: 'sp' }),
