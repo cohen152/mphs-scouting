@@ -38,7 +38,9 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  w.scrollTo=()=>{};w.confirm=()=>true;w.setInterval=()=>0;w.setTimeout=()=>0;
  Object.defineProperty(w.crypto,'subtle',{value:crypto.webcrypto.subtle});w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;
  w.fetch=async(url,opt)=>{if(!online)throw new Error('offline');return {text:async()=>JSON.stringify(backend.call(JSON.parse(opt.body)))}};
- w.eval(html.split('<script>')[1].split('</script>')[0] + '\nwindow.inspectApp = code => eval(code);');
+ const appScript=html.split('<script>')[1].split('</script>')[0] + '\nwindow.inspectApp = code => eval(code);';
+ try { new vm.Script(appScript); } catch(e) { console.error('Frontend parse diagnostic:',e.stack); throw e; }
+ w.eval(appScript);
  const flush=async()=>{for(let i=0;i<15;i++)await new Promise(r=>setTimeout(r,10));};
  const ev=code=>w.inspectApp(code);const button=name=>[...w.document.querySelectorAll('button')].find(x=>x.textContent===name);
  async function click(name){assert(button(name),'Missing button '+name);button(name).click();await flush();}
