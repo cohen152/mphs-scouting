@@ -188,22 +188,27 @@ function pwHash_(userId, pw) { return 'pin2:' + sha_(serverSecret_() + '|' + use
 function authSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName('Auth');
-  if (!sh) { sh = ss.insertSheet('Auth'); sh.appendRow(['userId', 'pwHash', 'changedAt']); sh.setFrozenRows(1); }
+  if (!sh) { sh = ss.insertSheet('Auth'); sh.appendRow(['userId', 'pwHash', 'changedAt', 'frozen']); sh.setFrozenRows(1); }
+  else if (sh.getLastColumn() < 4) sh.getRange(1, 1, 1, 4).setValues([['userId', 'pwHash', 'changedAt', 'frozen']]);
   return sh;
 }
+function authRow_(userId) {
+  const sh=authSheet_(),last=sh.getLastRow();
+  if(last<2)return 0;
+  const ids=sh.getRange(2,1,last-1,1).getValues();
+  for(let i=0;i<ids.length;i++)if(String(ids[i][0])===String(userId))return i+2;
+  return 0;
+}
 function storedHash_(userId) {
-  const sh = authSheet_(); const last = sh.getLastRow();
-  if (last < 2) return '';
-  const vals = sh.getRange(2, 1, last - 1, 2).getValues();
-  for (let i = 0; i < vals.length; i++) if (String(vals[i][0]) === String(userId)) return String(vals[i][1] || '').startsWith('pin2:') ? String(vals[i][1]) : '';
-  return '';
+  const sh = authSheet_(), row=authRow_(userId);
+  if(!row)return '';
+  const value=String(sh.getRange(row,2,1,1).getValues()[0][0]||'');
+  return value.startsWith('pin2:')?value:'';
 }
 function setStoredHash_(userId, hash) {
-  const sh = authSheet_(); const last = sh.getLastRow();
-  const ids = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(function (r) { return String(r[0]); }) : [];
-  const i = ids.indexOf(String(userId));
-  const row = [userId, hash, Date.now()];
-  if (i >= 0) sh.getRange(i + 2, 1, 1, 3).setValues([row]); else sh.appendRow(row);
+  const sh=authSheet_(),row=authRow_(userId),values=[userId,hash,Date.now()];
+  if(row)sh.getRange(row,1,1,3).setValues([values]);
+  else sh.appendRow(values.concat(['']));
 }
 function currentHash_(userId) { return storedHash_(userId) || pwHash_(userId, DEFAULT_PASSWORD); }
 function tokenFor_(userId) {
@@ -217,7 +222,19 @@ function revoke_(id) { PropertiesService.getScriptProperties().deleteProperty('s
 function findUser_(id) {
   return readType_('user', 0).filter(function (u) { return u.id === id && !u.deleted; })[0] || null;
 }
-function accountFrozen_(userId) { return PropertiesService.getScriptProperties().getProperty('accountFrozen3_' + String(userId)) === '1'; }
+function accountFrozen_(userId) {
+  const props=PropertiesService.getScriptProperties();
+  if(props.getProperty('accountFrozen3_'+String(userId))==='1')return true; // migrate/retain earlier freezes
+  const row=authRow_(userId);if(!row)return false;
+  return String(authSheet_().getRange(row,4,1,1).getValues()[0][0]||'')==='1';
+}
+function setAccountFrozen_(userId,frozen) {
+  const sh=authSheet_();let row=authRow_(userId);
+  if(!row){sh.appendRow([String(userId),'',Date.now(),frozen?'1':'']);row=sh.getLastRow();}
+  else sh.getRange(row,4,1,1).setValues([[frozen?'1':'']]);
+  const props=PropertiesService.getScriptProperties(),key='accountFrozen3_'+String(userId);
+  if(frozen)props.setProperty(key,'1');else props.deleteProperty(key);
+}
 function authedUser_(userId, token) {
   if(!userId||!token)return null;const u=findUser_(userId);if(!u||accountFrozen_(userId))return null;
   const legacy=PropertiesService.getScriptProperties().getProperty('session2_'+userId);
@@ -269,24 +286,10 @@ function accountFreeze_(body) {
   const target=findUser_(String(body.targetId||''));if(!target)return out_({ok:false,error:'No such user'});
   if(!scope_(actor,owner_(target)))return out_({ok:false,error:'Team access denied'});
   if(target.id===actor.id)return out_({ok:false,error:'You cannot freeze your own account'});
-  const frozen=body.frozen===true,key='accountFrozen3_'+target.id,props=PropertiesService.getScriptProperties();
-  if(frozen){props.setProperty(key,'1');revoke_(target.id);}else props.deleteProperty(key);
+  const frozen=body.frozen===true;
+  setAccountFrozen_(target.id,frozen);
+  if(frozen)revoke_(target.id);
   return out_({ok:true,userId:target.id,frozen:frozen});
-}
-
-function eventScheduleSheet_(){
-  const ss=SpreadsheetApp.getActiveSpreadsheet();let sh=ss.getSheetByName('EventSchedules');
-  if(!sh){sh=ss.insertSheet('EventSchedules');sh.appendRow(['org','eventCode','itemId','json']);sh.setFrozenRows(1);}
-  return sh;
-}
-function readEventSchedule_(org,code){
-  const sh=eventScheduleSheet_(),last=sh.getLastRow();if(last<2)return [];
-  return sh.getRange(2,1,last-1,4).getValues().filter(r=>String(r[0])===org&&String(r[1])===code).map(r=>{try{return JSON.parse(String(r[3]));}catch(e){return null;}}).filter(Boolean).sort((a,b)=>Number(a.order)-Number(b.order));
-}
-function saveEventSchedule_(org,code,items){
-  const sh=eventScheduleSheet_(),last=sh.getLastRow();
-  if(last>=2){const vals=sh.getRange(2,1,last-1,2).getValues();for(let n=vals.length-1;n>=0;n--)if(String(vals[n][0])===org&&String(vals[n][1])===code)sh.deleteRow(n+2);}
-  if(items.length)sh.getRange(sh.getLastRow()+1,1,items.length,4).setValues(items.map(x=>[org,code,x.id,JSON.stringify(x)]));
 }
 
 function eventsManage_(body) {
@@ -294,16 +297,6 @@ function eventsManage_(body) {
   if(!scope_(actor,body.org))return out_({ok:false,error:'Team access denied'});
   const key='customEvents_'+String(body.org);let events=jsonProp_(key,[]);
   if(body.mode==='list')return out_({ok:true,events:events});
-  if(body.mode==='scheduleList')return out_({ok:true,schedule:readEventSchedule_(String(body.org),String(body.code||''))});
-  if(body.mode==='scheduleSave'){
-    if(actor.data.role!=='admin')return out_({ok:false,error:'Admins only'});
-    const code=String(body.code||'').trim().toUpperCase(),items=Array.isArray(body.schedule)?body.schedule:[];
-    if(!/^[A-Z0-9_-]{3,40}$/.test(code)||items.length>200)return out_({ok:false,error:'Invalid event schedule'});
-    const clean=items.map((x,n)=>({id:String(x.id||Utilities.getUuid()).slice(0,80),title:String(x.title||'').trim().slice(0,100),date:String(x.date||'').slice(0,10),time:String(x.time||'').slice(0,20),endTime:String(x.endTime||'').slice(0,20),location:String(x.location||'').trim().slice(0,120),notes:String(x.notes||'').trim().slice(0,500),order:n}));
-    if(clean.some(x=>!x.title||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x.date)))return out_({ok:false,error:'Each schedule item needs a title and valid date'});
-    saveEventSchedule_(String(body.org),code,clean);
-    return out_({ok:true,schedule:clean,updatedAt:Date.now()});
-  }
   if(actor.data.role!=='admin')return out_({ok:false,error:'Admins only'});
   if(body.mode==='remove'){events=events.filter(e=>e.code!==String(body.code||'').toUpperCase());saveJsonProp_(key,events);return out_({ok:true,events:events});}
   if(body.mode!=='add')return out_({ok:false,error:'Invalid event action'});
