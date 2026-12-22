@@ -10,7 +10,7 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  assert(html.includes('Backups & exports'));
  assert(html.includes('profile-crop-canvas'));
  assert(html.includes('targetId:targetId||session'));
- assert(html.includes("const APP_BUILD = '2026-12-17.2'"));
+ assert(html.includes("const APP_BUILD = '2026-12-22.1'"));
  assert(html.includes('lastAt:hubState.lastAt||0'));
  assert(!html.includes('const inv = []; for (const r of scopedRecords()) if (XTYPES.includes(r.type))'));
  assert(html.includes("cache:'no-store'"));
@@ -23,6 +23,8 @@ const {JSDOM}=require('jsdom');const {makeBackend,seed}=require('./backend.cjs')
  assert(!html.includes('scheduleAdmin'));
  assert(!html.includes("['schedule','Schedule']"));
  assert(html.includes('Account frozen. Contact your admin.'));
+ assert(html.includes('The server did not confirm the freeze change.'));
+ assert(html.includes('Apps Script backend is outdated or did not return account status.'));
  assert(html.includes('DEVICE_ID'));
  assert(html.includes('fieldMapEditor'));
  assert(html.includes('matchFormView'));
